@@ -4,3 +4,5 @@ ios/Intesa.xcodeproj/project.xcworkspace/xcuserdata/
 supabase/signing_keys.json
 supabase/.temp/
 supabase/functions/.env
+node_modules/
+dist/

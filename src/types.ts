@@ -34,15 +34,17 @@ export interface Link { source: Person; target: Person; reason: string; w: numbe
 
 export interface Shared { k: 'company' | 'school' | 'city' | 'tag'; v: string; w: number }
 export interface Pair { a: Person; b: Person }
-export interface Suggestion extends Pair { s: Shared[]; score: number }
 export interface Hop { a: Person; b: Person; l: Link | undefined }
 
-export interface Note { k: string; t: string; d: string; id?: string; by?: string }
+/** A note: free text, when it was written, and the people it is about. The first line reads as its title. */
+export interface NoteDoc { id: string; body: string; kind: string; at: string; people: string[]; by?: string }
 export type PersonRecord = Record<Field, string> & { tags: string[]; ring: number };
 /** Edits made to the sample map, kept in this browser. Unused once signed in. */
 export interface Store {
   people: Record<string, PersonRecord>; added: { id: string; name: string }[]; removed: string[];
-  linksAdded: [string, string][]; linksRemoved: [string, string][]; notes: Record<string, Note[]>;
+  linksAdded: [string, string][]; linksRemoved: [string, string][];
+  /** Every note, newest first. Signed in, this mirrors the database. */
+  notebook: NoteDoc[];
 }
 
 /** The edit form's working copy. */
@@ -59,4 +61,6 @@ export interface View {
   pathNodes: Set<Person>; pathLinks: Set<Link | undefined>; pathIdx: Map<Person, number>; pathSeq: Hop[]; pathT0: number;
   matchSet: Set<string> | null; sugActive: Pair | null; tokens: Tokens;
   editing: Person | null; draft: Draft | null; dictate: Dictate | null;
+  /** True while a note is open for writing. */
+  writing: boolean;
 }

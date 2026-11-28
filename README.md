@@ -40,7 +40,7 @@ that serves the Model Context Protocol. Every row records who wrote it: `you`, o
 
 Tables: `profiles`, `people`, `ties` (a_id null = you), `notes`, `lists`, `todos`, `activity`.
 MCP tools: whoami, search_people, get_person, create_person, update_person, delete_person, connect_people, disconnect_people,
-add_note, list_notes, delete_note, list_todos, add_todo, update_todo, complete_todo, delete_todo, list_lists, create_list,
+add_note, update_note, list_notes, delete_note, list_todos, add_todo, update_todo, complete_todo, delete_todo, list_lists, create_list,
 who_is_overdue, recent_activity.
 
 Run the backend locally (Docker running; ports are in the 544xx range so they do not collide with another project):

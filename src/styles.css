@@ -101,7 +101,7 @@ body[data-sheet="full"] .home{top:calc(10px + env(safe-area-inset-top,0px))}
 #bar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;align-items:center;gap:12px;padding:16px 16px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(rgba(var(--scrim),0),rgb(var(--scrim)) 42%);transition:transform .3s,opacity .3s}
 body[data-sheet] #bar,body.focusing #bar{transform:translateY(110%);opacity:0;pointer-events:none}
 /* Four views and Speak on one line, down to a 360px phone: the type and spacing ease off as the screen narrows. */
-#bar .modes{margin:0;flex:1;gap:clamp(.4rem,2vw,1.1rem);font-size:clamp(.84rem,3.3vw,1rem);letter-spacing:.05em;flex-wrap:wrap;row-gap:0}
+#bar .modes{margin:0;flex:1;gap:clamp(.5rem,2.6vw,1.1rem);font-size:clamp(.88rem,3.6vw,1rem);letter-spacing:.05em;flex-wrap:wrap;row-gap:0}
 #bar .mode{min-height:44px;display:inline-flex;align-items:center;border-bottom:0;position:relative}
 #bar .mode.on::after{content:"";position:absolute;left:0;right:0;bottom:9px;height:1px;background:var(--fg)}
 .speak{flex:none;width:64px;height:64px;border-radius:50%;border:1px solid var(--fg);display:grid;place-items:center;font-variant:small-caps;letter-spacing:.12em;font-size:1rem;color:var(--fg);position:relative;background:var(--bg);-webkit-tap-highlight-color:transparent}
@@ -119,9 +119,9 @@ body[data-sheet="full"] #page{top:calc(8px + env(safe-area-inset-top,0px))}
 body[data-sheet="full"] .handle{height:44px}
 #page .inner{padding:0 16px calc(40px + env(safe-area-inset-bottom,0px))}
 /* the essay */
-#panel,#sugPanel,#listPanel,#empty{position:relative;padding-top:.6rem}
+#panel,#notesPanel,#listPanel,#empty{position:relative;padding-top:.6rem}
 /* A person's page takes the sheet; the list waits underneath and is there again when the page closes. */
-#panel:not([hidden]) ~ #listPanel{display:none}
+#panel:not([hidden]) ~ #listPanel,#panel:not([hidden]) ~ #notesPanel{display:none}
 .col .close{position:absolute;right:0;top:.2rem;font-size:1.8rem;line-height:1;color:var(--faint);padding:6px 0 10px 16px}
 .col .close:hover{color:var(--fg)}
 .col h2{margin:0;font-weight:400;font-size:2.1rem;line-height:1.05;letter-spacing:-.005em;text-wrap:balance;padding-right:2rem}
@@ -175,6 +175,25 @@ label.margin-toggle:not(.sidenote-number){display:none}
 .pl .ring{font-style:italic;font-size:.95rem;color:var(--muted)}
 .pl .m{grid-column:1/-1;font-style:italic;font-size:1rem;color:var(--muted)}
 .pl:hover .n{text-decoration:underline;text-underline-offset:3px}
+/* Notes: a list like any notes app, and a page to write on. */
+.nt{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:0 10px;width:100%;text-align:left;padding:.6rem 0;border-bottom:1px solid var(--rule);font-size:1.15rem}
+.nt:last-child{border-bottom:0}
+.nt .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nt .when{font-style:italic;font-size:.95rem;color:var(--muted);white-space:nowrap}
+.nt .m{grid-column:1/-1;font-size:1rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nt .who{grid-column:1/-1;font-style:italic;font-size:.95rem;color:var(--muted)}
+.nt:hover .n{text-decoration:underline;text-underline-offset:3px}
+.nlist{margin-top:1rem}
+.notepad .status{min-height:1.5em;margin-top:.9rem}
+.notepad .status.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warm);margin-right:8px;vertical-align:1px;animation:pulse 1.2s ease-in-out infinite}
+.notepad textarea{display:block;width:100%;box-sizing:border-box;margin-top:.3rem;font-family:inherit;font-size:max(1.2rem,16px);line-height:1.5;color:var(--fg);background:none;border:0;border-bottom:1px solid var(--rule);border-radius:0;outline:none;resize:none;overflow:hidden;min-height:9em;padding:0 0 .6rem;-webkit-appearance:none}
+.notepad textarea:focus{border-bottom-color:var(--fg)}
+.notepad textarea::placeholder{color:var(--faint);opacity:1;font-style:italic}
+.notepad .conn .who{text-align:left}
+.notepad .conn .who:hover{text-decoration:underline;text-underline-offset:3px}
+.notepad .hints button{color:var(--fg);font-style:normal;border-bottom:1px solid var(--rule);margin-right:.9rem}
+.tn p button{text-align:left;font:inherit;color:inherit}
+.tn p button:hover{text-decoration:underline;text-underline-offset:3px}
 .sug{display:grid;grid-template-columns:2rem 1fr;gap:0 10px;width:100%;text-align:left;padding:.5rem 0;border-bottom:1px solid var(--rule);font-size:1.15rem}
 .sug:last-child{border-bottom:0}
 .sug .idx{font-variant-numeric:oldstyle-nums;color:var(--faint)}
@@ -261,7 +280,7 @@ label.margin-toggle:not(.sidenote-number){display:none}
   #page{position:static!important;flex:1;min-height:0;top:auto!important;border-top:0;overflow-y:auto!important;transition:opacity .4s;touch-action:auto!important}
   .handle{display:none}
   #page .inner{padding:0 32px 80px}
-  #panel,#sugPanel,#listPanel,#empty{padding-top:1.6rem}
+  #panel,#notesPanel,#listPanel,#empty{padding-top:1.6rem}
   .col .close{top:1.4rem;font-size:1.6rem;padding:0 0 6px 12px}
   .col h2{font-size:2.5rem}
   .addnote input,.edit input{font-size:1.1rem;padding:2px 0 3px}

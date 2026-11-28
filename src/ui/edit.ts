@@ -3,20 +3,22 @@ import type { ForceLink } from 'd3-force';
 import { CLOUD } from '@/config';
 import { CITIES } from '@/data/cities';
 import { cloud } from '@/data/cloud';
+import { addNote, unlinkPerson } from '@/data/notes';
 import { saveStore, store, storeDirty } from '@/data/store';
 import { draw } from '@/graph/draw';
 import { placeGeo } from '@/graph/geo';
 import { sim } from '@/graph/sim';
+import { uuid } from '@/lib/id';
 import { R } from '@/lib/random';
-import { PF, RING, YOU, adj, bfs, buildSuggestions, byId, describeTies, links, lkey, nodes, personRecord, rebuildIndex, sid, tie, weighLinks } from '@/model';
+import { PF, RING, YOU, adj, bfs, byId, describeTies, links, lkey, nodes, personRecord, rebuildIndex, sid, tie, weighLinks } from '@/model';
 import { canListen } from '@/native';
 import { view } from '@/state';
-import type { Draft, Link, Note, Person } from '@/types';
-import { anyPanelOpen, el, esc, field, hint, listPanel, page, panel, panelBody, q, results, scrimR, sheet, sugPanel, syncEmpty } from '@/ui/dom';
+import type { Draft, Link, Person } from '@/types';
+import { anyPanelOpen, el, esc, field, hint, listPanel, page, panel, panelBody, q, results, scrimR, sheet, syncEmpty } from '@/ui/dom';
 import { renderList } from '@/ui/list';
+import { refreshNotes } from '@/ui/notes';
 import { renderPanel } from '@/ui/panel';
 import { select, setSug } from '@/ui/select';
-import { renderSug } from '@/ui/suggest';
 import { applyUtterance, listen, stopListening } from '@/voice/voice';
 
 const ord = (d: number) => RING[d]||'';
@@ -34,9 +36,9 @@ export function updateStats(){
 }
 /** People or ties changed: recompute what depends on them and let the map resettle. */
 export function graphChanged(){
-  rebuildIndex(); describeTies(); weighLinks(); buildSuggestions();
+  rebuildIndex(); describeTies(); weighLinks();
   sim.nodes(nodes); (sim.force('link') as ForceLink<Person, Link>).links(links); sim.alpha(.5).restart();
-  updateStats(); fillLists(); if (!sugPanel.hidden) renderSug(); if (!listPanel.hidden) renderList();
+  updateStats(); fillLists(); if (!listPanel.hidden) renderList(); refreshNotes();
 }
 function recordLink(a: string, b: string, added: boolean){
   const k=lkey(a,b); const drop=(arr: [string, string][])=>{ const i=arr.findIndex(([x,y])=>lkey(x,y)===k); if (i>=0) arr.splice(i,1); };
@@ -76,7 +78,7 @@ export function renderEdit(n: Person){
       ${conns.map(c=>`<div class="conn"><span>${esc(c.name)}<span class="d">${ord(c.degree)}</span></span><button type="button" class="x" data-unlink="${c.id}" aria-label="Remove connection">×</button></div>`).join('')||`<p class="note">Nobody yet. Connect them to someone below.</p>`}
       <label style="margin-top:12px"><span>Add</span><input name="link" list="dlPeople" placeholder="Type a name, press return"></label>
     </section>
-    ${d.note&&d.note.t?`<section><h3>Connective tissue</h3><p class="note">Will be saved as a ${esc(d.note.k.toLowerCase())} note: “${esc(d.note.t)}”</p></section>`:''}
+    ${d.note&&d.note.t?`<section><h3>Notes</h3><p class="note">Will be saved as a ${esc(d.note.k.toLowerCase())} note: “${esc(d.note.t)}”</p></section>`:''}
     <div class="acts"><button type="submit" class="act save">Save</button><button type="button" class="act cancel">Cancel</button>${(isYou||n.isNew)?'':`<button type="button" class="act rm">Remove from map</button>`}</div>
   </form>`;
   const f=panelBody.querySelector<HTMLFormElement>('form')!;
@@ -110,7 +112,7 @@ function commitEdit(n: Person){
   for (const id of d.links) if (!before.has(id)&&byId.has(id)){ links.push(tie(n.id,id)); recordLink(n.id,id,true); }
   for (const id of before) if (!d.links.has(id)){ const i=links.findIndex(l=>lkey(sid(l.source),sid(l.target))===lkey(n.id,id)); if (i>=0) links.splice(i,1); recordLink(n.id,id,false); }
   placeGeo(n); view.editing=null; view.draft=null; view.dictate=null; stopListening(); setFocus(false); saveStore(); graphChanged();
-  if (d.note && d.note.t) addNote(n,d.note.k,d.note.t);
+  if (d.note && d.note.t) addNote({ body:d.note.t, kind:d.note.k, people:[n.id] });
   select(n);
 }
 function removePerson(n: Person){
@@ -118,15 +120,13 @@ function removePerson(n: Person){
   const i=nodes.indexOf(n); if (i>=0) nodes.splice(i,1);
   for (let j=links.length-1;j>=0;j--){ const l=links[j]; if (sid(l.source)===n.id||sid(l.target)===n.id) links.splice(j,1); }
   const ai=store.added.findIndex(x=>x&&x.id===n.id); if (ai>=0) store.added.splice(ai,1); else if (!store.removed.includes(n.id)) store.removed.push(n.id);
-  delete store.people[n.id]; delete store.notes[n.id]; store.linksAdded=store.linksAdded.filter(([a,b])=>a!==n.id&&b!==n.id); store.linksRemoved=store.linksRemoved.filter(([a,b])=>a!==n.id&&b!==n.id); cloud.removePerson(n.id);
+  delete store.people[n.id]; unlinkPerson(n.id); store.linksAdded=store.linksAdded.filter(([a,b])=>a!==n.id&&b!==n.id); store.linksRemoved=store.linksRemoved.filter(([a,b])=>a!==n.id&&b!==n.id); cloud.removePerson(n.id);
   view.editing=null; view.draft=null; view.hover=null; saveStore(); graphChanged(); select(null);
 }
-const newId = () => (CLOUD && crypto.randomUUID) ? crypto.randomUUID() : 'u'+Date.now().toString(36)+Math.floor(R()*1e4).toString(36);
+const newId = () => CLOUD ? uuid() : 'u'+Date.now().toString(36)+Math.floor(R()*1e4).toString(36);
 /** What is known about someone at the moment they are added. */
 export interface NewPerson { name?: string; email?: string; phone?: string; company?: string; title?: string; sources?: string[] }
 function blankPerson(f: NewPerson={}): Person { const p={ id:newId(), name:f.name||'', tags:[], degree:1, ring:1, sources:f.sources||['Added by you'], anchors:[], born:performance.now(), life:0, hs:1 } as unknown as Person; PF.forEach(k=>{ if (!(k in p)) p[k]=''; }); p.city=YOU.city; p.personalEmail=f.email||''; p.phone=f.phone||''; p.company=f.company||''; p.title=f.title||''; return p; }
-export function addNote(n: Person, k: string, t: string){ const d=new Date().toLocaleDateString('en',{month:'short',day:'numeric'}); const note: Note={k,t,d}; const id=cloud.addNote(n.id,k,t); if (id) note.id=id; (store.notes[n.id]=store.notes[n.id]||[]).unshift(note); saveStore(); updateStats(); }
-export function deleteNote(n: Person, i: number){ const a=store.notes[n.id]; if (!a) return; const [x]=a.splice(i,1); if (x&&x.id) cloud.deleteNote(x.id); if (!a.length) delete store.notes[n.id]; saveStore(); updateStats(); }
 /** Put a new person on the map, tied to you. */
 export function createPerson(f: NewPerson){
   const p=blankPerson(f); p.x=YOU.x+(R()-.5)*90; p.y=YOU.y+(R()-.5)*90; placeGeo(p);

@@ -51,31 +51,51 @@ export type Database = {
                   Relationships: [
                     
                   ]
-                },"notes": {
+                },"note_people": {
                   Row: {
-                    "body": string,"created_at": string,"created_by": string,"happened_on": string,"id": string,"kind": string,"owner_id": string,"person_id": string | null,"updated_at": string
+                    "created_at": string,"note_id": string,"owner_id": string,"person_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "body": string,"created_at"?: string,"created_by"?: string,"happened_on"?: string,"id"?: string,"kind"?: string,"owner_id"?: string,"person_id"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"note_id": string,"owner_id"?: string,"person_id": string
                   }
                   Update: {
-                    "body"?: string,"created_at"?: string,"created_by"?: string,"happened_on"?: string,"id"?: string,"kind"?: string,"owner_id"?: string,"person_id"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"note_id"?: string,"owner_id"?: string,"person_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "notes_person_id_fkey"
+      foreignKeyName: "note_people_note_id_fkey"
+      columns: ["note_id"]
+isOneToOne: false
+      referencedRelation: "notes"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "note_people_person_id_fkey"
       columns: ["person_id"]
 isOneToOne: false
       referencedRelation: "people"
       referencedColumns: ["id"]
     },{
-      foreignKeyName: "notes_person_id_fkey"
+      foreignKeyName: "note_people_person_id_fkey"
       columns: ["person_id"]
 isOneToOne: false
       referencedRelation: "people_touch"
       referencedColumns: ["id"]
     }
+                  ]
+                },"notes": {
+                  Row: {
+                    "body": string,"created_at": string,"created_by": string,"happened_on": string,"id": string,"kind": string,"owner_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"created_at"?: string,"created_by"?: string,"happened_on"?: string,"id"?: string,"kind"?: string,"owner_id"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "body"?: string,"created_at"?: string,"created_by"?: string,"happened_on"?: string,"id"?: string,"kind"?: string,"owner_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"people": {
                   Row: {

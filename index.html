@@ -50,7 +50,7 @@
       <button id="mWeb" class="mode on">Connections</button>
       <button id="mMap" class="mode">Geography</button>
       <button id="mList" class="mode">People</button>
-      <button id="mSug" class="mode">Suggestions</button>
+      <button id="mNotes" class="mode">Notes</button>
       <button id="theme" class="mode alt" title="Switch theme">Dark</button>
     </nav>
     <div class="acts under"><button type="button" class="act" id="addNew">Add someone</button><button type="button" class="act" id="voiceBtn">Add by voice</button><button type="button" class="act" id="importBtn">Import from contacts</button><button type="button" class="act" id="cloudBtn" hidden>Sign in</button></div>
@@ -70,9 +70,9 @@
       <div id="listBody"></div>
     </article>
 
-    <article id="sugPanel" class="col l text" hidden aria-label="Suggested connections">
-      <button class="close" id="closeSug" aria-label="Close">×</button>
-      <div id="sugBody"></div>
+    <article id="notesPanel" class="col l text" hidden aria-label="Notes">
+      <button class="close" id="closeNotes" aria-label="Close">×</button>
+      <div id="notesBody"></div>
     </article>
 
     <div id="empty" class="text">
@@ -82,7 +82,7 @@
   </div>
 
   <nav id="bar" aria-label="Views and actions">
-    <div class="modes"><button id="bWeb" class="mode on">Connections</button><button id="bMap" class="mode">Geography</button><button id="bList" class="mode">People</button><button id="bSug" class="mode">Suggestions</button></div>
+    <div class="modes"><button id="bWeb" class="mode on">Connections</button><button id="bMap" class="mode">Geography</button><button id="bList" class="mode">People</button><button id="bNotes" class="mode">Notes</button></div>
     <button type="button" class="speak" id="bSpeak" aria-label="Add someone by voice">Speak</button>
   </nav>
 

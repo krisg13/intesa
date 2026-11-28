@@ -8,7 +8,7 @@ import { animate, canvas, initTheme, resize } from '@/graph/draw';
 import { buildLand, placeGeo } from '@/graph/geo';
 import { fitK, initPointer, zoom } from '@/graph/interact';
 import { initSim } from '@/graph/sim';
-import { buildSuggestions, describeTies, nodes, rebuildIndex, stampBirth, weighLinks } from '@/model';
+import { describeTies, nodes, rebuildIndex, stampBirth, weighLinks } from '@/model';
 import { isNative } from '@/native';
 import { view } from '@/state';
 import { initContacts } from '@/ui/contacts';
@@ -16,6 +16,7 @@ import { hint, q, say } from '@/ui/dom';
 import { fillLists, initEdit, updateStats } from '@/ui/edit';
 import { initList } from '@/ui/list';
 import { initModes } from '@/ui/modes';
+import { initNotes } from '@/ui/notes';
 import { inViewer } from '@/ui/save';
 import { initSearch } from '@/ui/search';
 import { initVoice } from '@/voice/voice';
@@ -25,7 +26,7 @@ import { initVoice } from '@/voice/voice';
 if (!CLOUD){ buildSample(); restoreLocalEdits(); }
 rebuildIndex(); describeTies();
 if (!CLOUD) addSampleThreads();
-weighLinks(); stampBirth(); buildSuggestions();
+weighLinks(); stampBirth();
 
 // The canvas.
 initTheme();
@@ -34,7 +35,7 @@ initSim();
 initPointer();
 
 // The controls.
-initSearch(); initModes(); initList(); initEdit(); initVoice(); initContacts();
+initSearch(); initModes(); initList(); initNotes(); initEdit(); initVoice(); initContacts();
 q.addEventListener('input',()=>say(''));
 
 // Installable: on its own https address the service worker keeps the shell for offline use. The phone app carries

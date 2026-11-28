@@ -108,14 +108,14 @@ export function registerTools(server: McpServer, { supabase, userClaims, jwtClai
       const [p, ties, notes, todos] = await Promise.all([
         supabase.from('people').select(PERSON_COLS).eq('id', r.id).single(),
         supabase.from('ties').select('a_id,b_id,kind').or(`a_id.eq.${r.id},b_id.eq.${r.id}`),
-        supabase.from('notes').select('id,kind,body,happened_on,created_by,created_at').eq('person_id', r.id).order('created_at', { ascending: false }).limit(20),
+        supabase.from('note_people').select('notes(id,kind,body,happened_on,created_by,created_at)').eq('person_id', r.id).order('created_at', { ascending: false }).limit(20),
         supabase.from('todos').select('id,title,due_on,done_at,created_by').eq('person_id', r.id).is('done_at', null).order('due_on', { ascending: true, nullsFirst: false }),
       ])
       if (p.error) return failFrom(p.error)
       const otherIds = (ties.data ?? []).map((t) => (t.a_id === r.id ? t.b_id : t.a_id)).filter((x): x is string => !!x)
       const others = otherIds.length ? await supabase.from('people').select('id,name,company,ring').in('id', otherIds) : { data: [] }
       const connections = [...((ties.data ?? []).some((t) => t.a_id === null) ? [{ id: 'you', name: 'You' }] : []), ...(others.data ?? [])]
-      return ok({ person: p.data, connections, notes: notes.data ?? [], open_todos: todos.data ?? [] })
+      return ok({ person: p.data, connections, notes: (notes.data ?? []).map((x) => x.notes).filter(Boolean), open_todos: todos.data ?? [] })
     }
   )
 
@@ -215,42 +215,92 @@ export function registerTools(server: McpServer, { supabase, userClaims, jwtClai
 
   // ───────────────────────── notes ─────────────────────────
   const KINDS = ['Conversation', 'Family', 'Background', 'Fact', 'Other'] as const
+  // Resolve a list of ids or exact names to person ids; the first one that cannot be resolved stops the call.
+  async function personIds(refs: string[]): Promise<{ ids: string[] } | { error: string }> {
+    const ids: string[] = []
+    for (const ref of refs) { const r = await personId(ref); if ('error' in r) return r; if (!ids.includes(r.id)) ids.push(r.id) }
+    return { ids }
+  }
+  const NOTE_COLS = 'id,kind,body,happened_on,created_by,created_at,updated_at,note_people(people(id,name))'
+  // deno-lint-ignore no-explicit-any
+  const shapeNote = (n: any) => { const { note_people, ...rest } = n; return { ...rest, people: (note_people ?? []).map((x: any) => x.people).filter(Boolean) } }
+
   server.registerTool(
     'add_note',
     {
-      description: 'Remember something about a person: what you talked about, family, background, a fact. Shown on their page as made by you.',
+      description:
+        'Write a note: what was talked about, family, background, a fact. Link it to everyone it is about with `people`; a note can also stand alone. Shown in the app as written by you.',
       inputSchema: {
-        person: z.string().describe('Person id or exact name'),
-        body: z.string().min(1).describe('One or two sentences'),
-        kind: z.enum(KINDS).optional().default('Other'),
+        body: z.string().min(1).describe('The note. The first line reads as its title.'),
+        people: z.array(z.string()).optional().describe('Ids or exact names of the people this note is about'),
+        person: z.string().optional().describe('A single person id or exact name; same as a one-item `people`'),
+        kind: z.enum(KINDS).optional().default('Conversation'),
         happened_on: z.string().optional().describe('YYYY-MM-DD, when it happened; defaults to today'),
       },
       annotations: WRITE,
     },
-    async ({ person, body, kind, happened_on }) => {
-      const r = await personId(person)
+    async ({ body, people, person, kind, happened_on }) => {
+      const r = await personIds([...(people ?? []), ...(person ? [person] : [])])
       if ('error' in r) return fail(r.error)
-      const row: Record<string, unknown> = { person_id: r.id, body, kind: kind ?? 'Other' }
+      const row: Record<string, unknown> = { body, kind: kind ?? 'Conversation' }
       if (happened_on) row.happened_on = happened_on
-      const { data, error } = await supabase.from('notes').insert(row).select('id,person_id,kind,body,happened_on,created_at').single()
-      return error ? failFrom(error) : ok({ note: data })
+      const { data, error } = await supabase.from('notes').insert(row).select('id').single()
+      if (error) return failFrom(error)
+      if (r.ids.length) { const { error: e } = await supabase.from('note_people').insert(r.ids.map((id) => ({ note_id: data.id, person_id: id }))); if (e) return failFrom(e) }
+      const { data: note } = await supabase.from('notes').select(NOTE_COLS).eq('id', data.id).single()
+      return ok({ note: note ? shapeNote(note) : data })
+    }
+  )
+
+  server.registerTool(
+    'update_note',
+    {
+      description: 'Change a note: rewrite its text, or replace the list of people it is linked to. Only what is given changes.',
+      inputSchema: {
+        id: z.string().uuid(),
+        body: z.string().min(1).optional(),
+        kind: z.enum(KINDS).optional(),
+        people: z.array(z.string()).optional().describe('Ids or exact names; replaces the current links. An empty list unlinks everyone.'),
+      },
+      annotations: WRITE,
+    },
+    async ({ id, body, kind, people }) => {
+      const patch: Record<string, unknown> = {}
+      if (body !== undefined) patch.body = body
+      if (kind !== undefined) patch.kind = kind
+      let ids: string[] | null = null
+      if (people !== undefined) { const r = await personIds(people); if ('error' in r) return fail(r.error); ids = r.ids }
+      if (!Object.keys(patch).length && ids === null) return fail('Nothing to change.')
+      if (Object.keys(patch).length) { const { error } = await supabase.from('notes').update(patch).eq('id', id); if (error) return failFrom(error) }
+      if (ids !== null) {
+        const { error: d } = await supabase.from('note_people').delete().eq('note_id', id); if (d) return failFrom(d)
+        if (ids.length) { const { error: e } = await supabase.from('note_people').insert(ids.map((pid) => ({ note_id: id, person_id: pid }))); if (e) return failFrom(e) }
+      }
+      const { data: note, error } = await supabase.from('notes').select(NOTE_COLS).eq('id', id).single()
+      return error ? failFrom(error) : ok({ note: shapeNote(note) })
     }
   )
 
   server.registerTool(
     'list_notes',
     {
-      description: 'Notes, newest first, optionally for one person or matching a word.',
+      description: 'Notes, newest first, each with the people it is linked to. Optionally only those about one person, or containing a word.',
       inputSchema: { person: z.string().optional(), query: z.string().optional(), limit: z.number().int().min(1).max(100).optional().default(25) },
       annotations: READ,
     },
     async ({ person, query, limit }) => {
-      let q = supabase.from('notes').select('id,person_id,kind,body,happened_on,created_by,created_at,people(name)').order('created_at', { ascending: false }).limit(limit ?? 25)
-      if (person) { const r = await personId(person); if ('error' in r) return fail(r.error); q = q.eq('person_id', r.id) }
+      let q = supabase.from('notes').select(NOTE_COLS).order('created_at', { ascending: false }).limit(limit ?? 25)
+      if (person) {
+        const r = await personId(person); if ('error' in r) return fail(r.error)
+        const { data: links, error: e } = await supabase.from('note_people').select('note_id').eq('person_id', r.id)
+        if (e) return failFrom(e)
+        if (!links.length) return ok({ count: 0, notes: [] })
+        q = q.in('id', links.map((x) => x.note_id))
+      }
       const t = clean(query ?? '')
       if (t) q = q.ilike('body', `%${t}%`)
       const { data, error } = await q
-      return error ? failFrom(error) : ok({ count: data.length, notes: data })
+      return error ? failFrom(error) : ok({ count: data.length, notes: data.map(shapeNote) })
     }
   )
 

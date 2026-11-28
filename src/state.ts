@@ -5,5 +5,5 @@ import type { Tokens, View } from '@/types';
 export const view: View = {
   W: 0, H: 0, DPR: 1, transform: zoomIdentity, mode: 'web', hover: null, selected: null,
   pathNodes: new Set(), pathLinks: new Set(), pathIdx: new Map(), pathSeq: [], pathT0: 0,
-  matchSet: null, sugActive: null, tokens: {} as Tokens, editing: null, draft: null, dictate: null,
+  matchSet: null, sugActive: null, tokens: {} as Tokens, editing: null, draft: null, dictate: null, writing: false,
 };

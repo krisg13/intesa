@@ -1,7 +1,7 @@
 // The map itself: you, the people around you, the ties between them, and what can be worked out from those alone.
 // Nothing here touches the page, so all of it can be tested on its own.
 import { R } from '@/lib/random';
-import type { Field, Link, Person, PersonData, PersonRecord, Shared, Suggestion } from '@/types';
+import type { Field, Link, Person, PersonData, PersonRecord, Shared } from '@/types';
 
 export const asNode = (p: PersonData): Person => p as Person;
 /** A new tie, holding ids until the simulation swaps in the people (see Link). */
@@ -52,16 +52,13 @@ export function weighLinks(){ links.forEach(l=>{ const a=byId.get(sid(l.source))
 /** People appear ring by ring when the map first draws. */
 export function stampBirth(){ const T0 = performance.now(); nodes.forEach(n=>{ n.born = T0 + 200 + n.degree*450 + R()*600; n.life = 0; n.hs = 1; }); }
 
-export const suggestions: Suggestion[] = [];
-/** Pairs who have never been introduced but share enough ground that they should be. */
-export function buildSuggestions(){
-  suggestions.length=0; const pool = nodes.filter(n=>n.degree>0&&n.degree<3);
-  for (let i=0;i<pool.length;i++) for (let j=i+1;j<pool.length;j++){
-    const a=pool[i], b=pool[j]; if (adj.get(a.id)!.has(b.id)) continue;
-    const s = shared(a,b); const score = s.reduce((t,x)=>t+x.w,0);
-    if (s.length>=2 && score>=3.5) suggestions.push({a,b,s,score});
-  }
-  suggestions.sort((x,y)=>y.score-x.score); suggestions.length = Math.min(suggestions.length, 10);
+/**
+ * People worth introducing to someone: known or seen by you, not yet tied to them, and sharing ground with them.
+ * Strongest shared ground first.
+ */
+export function suggestionsFor(n: Person, limit = 3): { m: Person; s: Shared[] }[] {
+  const score = (s: Shared[]) => s.reduce((t,x)=>t+x.w,0);
+  return nodes.filter(m=>m!==n&&m.degree>0&&m.degree<3&&!adj.get(n.id)!.has(m.id)).map(m=>({m,s:shared(n,m)})).filter(x=>x.s.length).sort((a,b)=>score(b.s)-score(a.s)).slice(0,limit);
 }
 export const radius = (n: Person) => n.degree===0?13:n.degree===1?6.5+Math.min(4,n.deg*.35):n.degree===2?4.2+Math.min(2,n.deg*.4):3.2;
 

@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import { addSampleThreads, buildSample } from '@/data/sample';
-import { YOU, adj, bfs, buildSuggestions, byId, describeTies, findPerson, linkBetween, links, listenTerms, lkey, matchNode, nodes, personRecord, rebuildIndex, shared, sid, suggestions, weighLinks } from '@/model';
+import { YOU, adj, bfs, byId, describeTies, findPerson, linkBetween, links, listenTerms, lkey, matchNode, nodes, personRecord, rebuildIndex, shared, sid, suggestionsFor, weighLinks } from '@/model';
 
 // The sample is seeded, so these numbers are the same on every run. If one changes, the order in which the
 // generator is consumed has changed, and every sample map in the wild would shift with it.
-beforeAll(() => { buildSample(); rebuildIndex(); describeTies(); addSampleThreads(); weighLinks(); buildSuggestions(); });
+beforeAll(() => { buildSample(); rebuildIndex(); describeTies(); addSampleThreads(); weighLinks(); });
 
 describe('the sample map', () => {
   test('has 100 people in three rings, and 147 ties', () => {
@@ -36,11 +36,13 @@ describe('what is worked out from the map', () => {
     expect(path.map(p => p.name)).toEqual(['You', 'Ingrid Osei', 'Nadia Lam']);
     expect(bfs(YOU, null)).toBeNull();
   });
-  test('suggestions are the ten strongest unintroduced pairs, strongest first', () => {
-    expect(suggestions.length).toBe(10);
-    expect([suggestions[0].a.name, suggestions[0].b.name]).toEqual(['Oscar Meyer', 'Zara Brandt']);
-    for (let i = 1; i < suggestions.length; i++) expect(suggestions[i - 1].score).toBeGreaterThanOrEqual(suggestions[i].score);
-    for (const s of suggestions) { expect(adj.get(s.a.id)!.has(s.b.id)).toBe(false); expect(s.s.length).toBeGreaterThanOrEqual(2); }
+  test('introductions suggested for someone are people they are not tied to, who share ground, strongest first', () => {
+    const who = nodes[1]; const sug = suggestionsFor(who);
+    expect(sug.length).toBe(3);
+    const score = (x: { s: { w: number }[] }) => x.s.reduce((t, y) => t + y.w, 0);
+    for (let i = 1; i < sug.length; i++) expect(score(sug[i - 1])).toBeGreaterThanOrEqual(score(sug[i]));
+    for (const x of sug) { expect(adj.get(who.id)!.has(x.m.id)).toBe(false); expect(x.m).not.toBe(who); expect(x.s.length).toBeGreaterThan(0); expect([1, 2]).toContain(x.m.degree); }
+    expect(suggestionsFor(who, 1).length).toBe(1);
   });
   test('shared ground is weighted: company over school over city', () => {
     expect(shared(nodes[1], nodes[2])).toEqual([{ k: 'school', v: 'Michigan', w: 2 }, { k: 'city', v: 'New York', w: 1 }]);

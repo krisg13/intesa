@@ -1,12 +1,15 @@
 // A person's page: how you know them, the path to them, what you share, what you remember.
 import { cloud } from '@/data/cloud';
-import { store } from '@/data/store';
+import { addNote, notesFor, removeNote } from '@/data/notes';
+import { whenLabel } from '@/lib/notes';
 import { socialUrl } from '@/lib/vcard';
-import { KINDS, YOU, adj, byId, linkBetween, nodes, shared } from '@/model';
+import { KINDS, YOU, byId, linkBetween, nodes, shared, suggestionsFor } from '@/model';
 import { view } from '@/state';
 import type { Field, Person, Shared } from '@/types';
 import { esc, field, panelBody } from '@/ui/dom';
-import { addNote, deleteNote, renderEdit, startEdit } from '@/ui/edit';
+import { renderEdit, startEdit } from '@/ui/edit';
+import { showNotes } from '@/ui/modes';
+import { openNote, startNote } from '@/ui/notes';
 import { showSave } from '@/ui/save';
 import { setSug } from '@/ui/select';
 
@@ -43,17 +46,19 @@ export function renderPanel(n: Person, path: Person[]){
   if (n.where && n.degree) hopItems.splice(hopItems.length-1,0,`<li class="place"><span class="who">${esc(n.where)}</span><span class="why"><b>${esc(n.when||'a place')}</b></span></li>`);
   const hops = hopItems.join('');
   const first = n.name.split(' ')[0]||n.name;
-  type Row = { k: string; t: string; d?: string; src?: string; by?: string; sample?: boolean; i?: number };
-  const mine: Row[] = (store.notes[n.id]||[]).map((x,i)=>({...x,i}));
+  // Notes about this person: your own, which open on the Notes page, then what the sample mail says.
+  type Row = { k: string; t: string; d?: string; src?: string; by?: string; sample?: boolean; id?: string; also?: string };
+  const mine: Row[] = notesFor(n.id).map(x=>({ k:x.kind, t:x.body, d:whenLabel(x.at), by:x.by, id:x.id, also:x.people.filter(p=>p!==n.id).map(p=>byId.get(p)).filter(p=>!!p).map(p=>p!.name).join(', ') }));
   const samples: Row[] = (n.threads||[]).map(t=>({k:'Conversation',src:t.ch,d:t.date,t:`${t.subject}. ${t.snippet}`,sample:true}));
-  const notesHtml = [...mine,...samples].map(x=>`<div class="tn"><span class="k">${esc(x.k)}${x.src?`, <b>${esc(x.src)}</b>`:''}${x.by&&x.by!=='you'?`, <b>by ${esc(cloud.actorName(x.by))}</b>`:''}</span><p>${esc(x.t)}</p><span class="when">${esc(x.d||'')}</span>${x.sample?'<span></span>':`<button type="button" class="x" data-del="${x.i}" aria-label="Delete note">×</button>`}</div>`).join('');
+  const notesHtml = [...mine,...samples].map(x=>`<div class="tn"><span class="k">${esc(x.k)}${x.src?`, <b>${esc(x.src)}</b>`:''}${x.by&&x.by!=='you'?`, <b>by ${esc(cloud.actorName(x.by))}</b>`:''}</span><p>${x.id?`<button type="button" data-note="${esc(x.id)}">${esc(x.t)}</button>`:esc(x.t)}${x.also?` <i>with ${esc(x.also)}</i>`:''}</p><span class="when">${esc(x.d||'')}</span>${x.sample?'<span></span>':`<button type="button" class="x" data-del="${esc(x.id!)}" aria-label="Delete note">×</button>`}</div>`).join('');
   const tissueHtml = `${notesHtml?`<div class="tissue">${notesHtml}</div>`:`<p class="note">Nothing yet. Family, background, what you last talked about: anything that helps you remember ${esc(first)}.</p>`}
-    <form class="addnote"><select name="k" aria-label="Kind">${KINDS.map(k=>`<option>${k}</option>`).join('')}</select><input name="t" placeholder="add something about ${esc(first)}" autocomplete="off"></form>`;
+    <form class="addnote"><select name="k" aria-label="Kind">${KINDS.map(k=>`<option>${k}</option>`).join('')}</select><input name="t" placeholder="add something about ${esc(first)}" autocomplete="off"></form>
+    <div class="acts"><button type="button" class="act" id="noteAbout">Write a longer note</button></div>`;
   const soc = ([['linkedin','LinkedIn','https://www.linkedin.com/in/'],['facebook','Facebook','https://www.facebook.com/'],['instagram','Instagram','https://www.instagram.com/'],['xhandle','X','https://x.com/']] as [Field, string, string][]).filter(([k])=>n[k]).map(([k,label,base])=>`<a href="${esc(socialUrl(n[k],base))}" target="_blank" rel="noopener">${label}</a>`).join('');
   const reach = [n.workEmail?`<div><span>Work</span><a href="mailto:${esc(n.workEmail)}">${esc(n.workEmail)}</a></div>`:'', n.personalEmail?`<div><span>Personal</span><a href="mailto:${esc(n.personalEmail)}">${esc(n.personalEmail)}</a></div>`:'', n.phone?`<div><span>Phone</span><a href="tel:${esc(n.phone.replace(/[^+\d]/g,''))}">${esc(n.phone)}</a></div>`:''].join('');
   const intros = connectors.length ? connectors.map((c,i)=>{ const next=path[i+2]; const l=linkBetween(c,next); const to = next===n ? '' : ` to ${esc(next.name)}`;
     return `<div class="row"><span>Ask ${esc(c.name)} for an intro${to}.</span><span class="m">${esc(l?l.reason:'')}${c.emailCount?`; you and ${esc(c.name.split(' ')[0])}: ${c.emailCount} emails${c.emailCount>25?', <b>warm</b>':''}`:''}</span></div>`; }).join('') : '';
-  const tissue = nodes.filter(m=>m!==n&&m.degree>0&&m.degree<3&&!adj.get(n.id)!.has(m.id)).map(m=>({m,s:shared(n,m)})).filter(x=>x.s.length).sort((a,b)=>b.s.reduce((t,x)=>t+x.w,0)-a.s.reduce((t,x)=>t+x.w,0)).slice(0,3);
+  const tissue = suggestionsFor(n);
   const groundItems = (n.degree ? [n.company,n.school,n.city,n.where,...n.tags] : [n.school,n.city,...n.tags]).filter(Boolean);
   const ground = groundItems.map(v=> `<button class="w${sharedYou.some(s=>s.v===v)?' hit':''}" data-q="${esc(v)}">${esc(v)}</button>`).join(', ');
   const sub = n.degree===0 ? 'Where every path begins.' : esc([[n.title,n.company].filter(Boolean).join(' at '), n.city].filter(Boolean).join(', ')||'No details yet.');
@@ -66,15 +71,17 @@ export function renderPanel(n: Person, path: Person[]){
     ${n.degree&&(path.length>2||n.where)?`<section><h3>How you're connected</h3><ol class="seq">${hops}</ol></section>`:''}
     ${intros?`<section><h3>Best path in</h3>${intros}</section>`:''}
     <section><h3>${n.degree?'Common ground':'Your profile'}</h3><p class="ground">${ground}.</p>${n.degree&&sharedYou.length?`<p class="note" style="margin-top:.4rem">Underlined is what you share. Click any word to find everyone who shares it.</p>`:''}</section>
-    ${n.degree?`<section><h3>Connective tissue</h3>${tissueHtml}</section>`:''}
+    ${n.degree?`<section><h3>Notes</h3>${tissueHtml}</section>`:''}
     ${reach?`<section><h3>Reach</h3><div class="reach">${reach}</div></section>`:''}
-    ${tissue.length?`<section><h3>Not yet connected, but should be</h3>${tissue.map(({m,s},i)=>`<button class="sug" data-a="${n.id}" data-b="${m.id}"><span class="idx">${i+1}</span><span class="n">${esc(m.name)}</span><span class="why">${why(s)}</span></button>`).join('')}</section>`:''}
+    ${tissue.length?`<section><h3>Suggested introductions</h3>${tissue.map(({m,s},i)=>`<button class="sug" data-a="${n.id}" data-b="${m.id}"><span class="idx">${i+1}</span><span class="n">${esc(m.name)}</span><span class="why">${why(s)}</span></button>`).join('')}</section>`:''}
     ${n.degree?`<section><p class="note">Sources: ${n.sources.map(esc).join(', ')}.</p></section>`:''}`;
   panelBody.querySelector('#editBtn')!.addEventListener('click',()=>startEdit(n));
   const vb=panelBody.querySelector('#vcfBtn'); if (vb) vb.addEventListener('click',()=>showSave(n));
   const nf=panelBody.querySelector<HTMLFormElement>('.addnote'); if (nf){
-    nf.addEventListener('submit',ev=>{ ev.preventDefault(); const t=field(nf,'t').value.trim(); if (!t) return; const k=field(nf,'k').value; addNote(n,k,t); renderPanel(n,path); const f2=panelBody.querySelector<HTMLFormElement>('.addnote')!; field(f2,'k').value=k; field(f2,'t').focus(); });
-    panelBody.querySelectorAll<HTMLElement>('[data-del]').forEach(b=>b.addEventListener('click',()=>{ deleteNote(n,+b.dataset.del!); renderPanel(n,path); }));
+    nf.addEventListener('submit',ev=>{ ev.preventDefault(); const t=field(nf,'t').value.trim(); if (!t) return; const k=field(nf,'k').value; addNote({ body:t, kind:k, people:[n.id] }); renderPanel(n,path); const f2=panelBody.querySelector<HTMLFormElement>('.addnote')!; field(f2,'k').value=k; field(f2,'t').focus(); });
+    panelBody.querySelectorAll<HTMLElement>('[data-del]').forEach(b=>b.addEventListener('click',()=>{ removeNote(b.dataset.del!); renderPanel(n,path); }));
+    panelBody.querySelectorAll<HTMLElement>('[data-note]').forEach(b=>b.addEventListener('click',()=>{ showNotes(true); openNote(b.dataset.note!); }));
+    panelBody.querySelector('#noteAbout')!.addEventListener('click',()=>{ showNotes(true); startNote({ people:[n.id] }); });
   }
   panelBody.querySelectorAll<HTMLElement>('.sug').forEach(b=>{ const pair={a:byId.get(b.dataset.a!)!,b:byId.get(b.dataset.b!)!}; b.addEventListener('mouseenter',()=>setSug(pair,false)); b.addEventListener('mouseleave',()=>{ if(!b.classList.contains('on')) setSug(null,false); }); b.addEventListener('click',()=>{ const on=b.classList.toggle('on'); panelBody.querySelectorAll('.sug.on').forEach(e=>{ if(e!==b) e.classList.remove('on'); }); setSug(on?pair:null,false); }); });
 }

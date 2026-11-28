@@ -4,7 +4,7 @@ import { flyTo } from '@/graph/interact';
 import { YOU, bfs, linkBetween } from '@/model';
 import { view } from '@/state';
 import type { Pair, Person } from '@/types';
-import { hint, page, panel, scrimR, sheet, sugBody, syncEmpty } from '@/ui/dom';
+import { hint, page, panel, scrimR, sheet, syncEmpty } from '@/ui/dom';
 import { setFocus } from '@/ui/edit';
 import { renderPanel } from '@/ui/panel';
 
@@ -13,7 +13,7 @@ export function select(n: Person | null){
   if (document.body.classList.contains('focusing')) setFocus(false);
   view.selected = n; view.pathNodes=new Set(); view.pathLinks=new Set(); view.pathIdx=new Map(); view.pathSeq=[]; hint.classList.add('gone');
   if (!n){ panel.hidden=true; scrimR.classList.remove('on'); syncEmpty(); draw(); return; }
-  view.sugActive=null; sugBody.querySelectorAll('.sug.on').forEach(e=>e.classList.remove('on'));
+  view.sugActive=null;
   const path = bfs(YOU,n) || [n]; path.forEach((p,i)=>{ view.pathNodes.add(p); view.pathIdx.set(p,i); });
   for (let i=1;i<path.length;i++){ const l=linkBetween(path[i-1],path[i]); view.pathLinks.add(l); view.pathSeq.push({a:path[i-1],b:path[i],l}); }
   view.pathT0 = performance.now();

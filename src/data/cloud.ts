@@ -6,9 +6,9 @@ import { toNode, toRow, type Database } from '@/data/rows';
 import { store } from '@/data/store';
 import { placeGeo } from '@/graph/geo';
 import { R } from '@/lib/random';
+import type { NoteDoc, Person } from '@/types';
 import { YOU, bfs, byId, links, nodes, tie } from '@/model';
 import { view } from '@/state';
-import type { Person } from '@/types';
 import { cloudSheet } from '@/ui/account';
 import { panel, say } from '@/ui/dom';
 import { graphChanged, updateStats } from '@/ui/edit';
@@ -21,7 +21,6 @@ let user: User | null=null, pending=false, quietUntil=0;
 let writes=0;
 /** Display names of the agents that have written to this map, by client id. */
 const names: Record<string, string>={};
-const dstr=(iso: string)=>new Date(iso).toLocaleDateString('en',{month:'short',day:'numeric'});
 const forgetSession=()=>{ try{ Object.keys(localStorage).filter(k=>/^sb-.*-auth-token$/.test(k)).forEach(k=>localStorage.removeItem(k)); }catch(e){} };
 
 // Writes run one after another, so a person always lands before their ties. A duplicate is not an error.
@@ -36,15 +35,16 @@ function run(what: string, fn: (db: SupabaseClient<Database>) => PromiseLike<Res
 /** Bring the map in line with the database, keeping everyone already on screen where they are. */
 async function load(){
   const db=client!; const asOf=writes;
-  const [pr,pe,ti,no,ac]=await Promise.all([
+  const [pr,pe,ti,no,np,ac]=await Promise.all([
     db.from('profiles').select('*').eq('id',user!.id).maybeSingle(),
     db.from('people').select('*').order('created_at'),
     db.from('ties').select('a_id,b_id'),
-    db.from('notes').select('id,person_id,kind,body,created_at,created_by').order('created_at',{ascending:false}),
+    db.from('notes').select('id,kind,body,created_at,created_by').order('created_at',{ascending:false}),
+    db.from('note_people').select('note_id,person_id'),
     db.from('activity').select('actor').neq('actor','you').order('at',{ascending:false}).limit(200) ]);
-  const err=pr.error||pe.error||ti.error||no.error; if (err) throw err;
+  const err=pr.error||pe.error||ti.error||no.error||np.error; if (err) throw err;
   // We wrote, or a form opened, while this was in flight: what came back may predate it. Try again when things are quiet.
-  if (asOf!==writes||view.editing||view.dictate){ pending=true; return; }
+  if (asOf!==writes||view.editing||view.dictate||view.writing){ pending=true; return; }
   for (const a of new Set((ac.data||[]).map(x=>x.actor))) if (!names[a]){ const r=await db.rpc('actor_name',{ cid:a }); names[a]=typeof r.data==='string'?r.data:a; }
   if (pr.data){ const p=pr.data; YOU.name=p.name||'You'; YOU.title=p.title||''; YOU.company=p.company||''; YOU.school=p.school||''; YOU.city=p.city||''; YOU.tags=p.tags||[]; }
   const prev=new Map(nodes.map(n=>[n.id,n])); const now=performance.now();
@@ -55,14 +55,15 @@ async function load(){
     nodes.push(n); });
   const ids=new Set(nodes.map(n=>n.id));
   (ti.data||[]).forEach(t=>{ const a=t.a_id||'you', b=t.b_id; if (ids.has(a)&&ids.has(b)) links.push(tie(a,b)); });
-  store.notes={}; (no.data||[]).forEach(x=>{ if (!x.person_id) return; (store.notes[x.person_id]=store.notes[x.person_id]||[]).push({ id:x.id, k:x.kind, t:x.body, d:dstr(x.created_at), by:x.created_by }); });
+  const about=new Map<string, string[]>(); (np.data||[]).forEach(l=>{ if (ids.has(l.person_id)) about.set(l.note_id,[...(about.get(l.note_id)||[]),l.person_id]); });
+  store.notebook=(no.data||[]).map(x=>({ id:x.id, body:x.body, kind:x.kind, at:x.created_at, people:about.get(x.id)||[], by:x.created_by }));
   graphChanged();
   if (view.selected){ const s=byId.get(view.selected.id); if (s){ view.selected=s; if (!panel.hidden&&!view.editing) renderPanel(s, bfs(YOU,s)||[s]); } else select(null); }
   pending=false;
 }
 // Something changed in the database. Reload soon, but not in the middle of our own writes or while a form is open.
 let timer: ReturnType<typeof setTimeout> | undefined;
-const busy=()=>Date.now()<quietUntil||!!view.editing||!!view.dictate;
+const busy=()=>Date.now()<quietUntil||!!view.editing||!!view.dictate||view.writing;
 function kick(){ if (busy()){ pending=true; return; } clearTimeout(timer); timer=setTimeout(()=>{ if (busy()){ pending=true; return; } load().catch(e=>console.warn('cloud: reload',e)); },400); }
 
 export const cloud = {
@@ -76,8 +77,12 @@ export const cloud = {
   tie(a: string, b: string, added: boolean){ if (!cloud.on) return; let x=a==='you'?null:a, y=b==='you'?null:b; if (y===null){ y=x; x=null; } if (y===null) return; if (x!==null&&x>y){ const t=x; x=y; y=t; }
     const A=x, B=y;
     run('a connection',db=>{ if (added) return db.from('ties').insert({ a_id:A, b_id:B }); const d=db.from('ties').delete().eq('b_id',B); return A===null ? d.is('a_id',null) : d.eq('a_id',A); }); },
-  /** Returns the new note's id, or null when not signed in. */
-  addNote(personId: string, k: string, t: string): string | null { if (!cloud.on) return null; const id=crypto.randomUUID(); run('the note',db=>db.from('notes').insert({ id, person_id:personId, kind:k, body:t })); return id; },
+  /** A note and its links to people. The note is written first, since a link cannot point at a note that is not there yet. */
+  addNote(note: NoteDoc){ if (!cloud.on) return; const links=note.people.map(p=>({ note_id:note.id, person_id:p }));
+    run('the note',db=>db.from('notes').insert({ id:note.id, kind:note.kind, body:note.body })); if (links.length) run('who the note is about',db=>db.from('note_people').insert(links)); },
+  updateNote(note: NoteDoc, relink: boolean){ if (!cloud.on) return; const links=note.people.map(p=>({ note_id:note.id, person_id:p }));
+    run('the note',db=>db.from('notes').update({ kind:note.kind, body:note.body }).eq('id',note.id));
+    if (relink){ run('who the note is about',db=>db.from('note_people').delete().eq('note_id',note.id)); if (links.length) run('who the note is about',db=>db.from('note_people').insert(links)); } },
   deleteNote(id: string){ if (cloud.on) run('the note',db=>db.from('notes').delete().eq('id',id)); },
   sendCode: (email: string)=>client!.auth.signInWithOtp({ email, options:{ shouldCreateUser:true } }),
   verify: (email: string, token: string)=>client!.auth.verifyOtp({ email, token, type:'email' }),

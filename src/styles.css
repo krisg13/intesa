@@ -51,7 +51,14 @@ body.focusing .cap,body[data-sheet] .cap{opacity:0}
 .mast{position:fixed;left:0;right:0;top:0;z-index:5;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 10px;background:linear-gradient(rgb(var(--scrim)) 72%,rgba(var(--scrim),0))}
 body.focusing .mast{opacity:0;pointer-events:none}
 .mast .top{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:baseline}
-.mast .wordmark{font-variant:small-caps;letter-spacing:.22em;font-size:1rem;display:flex;align-items:baseline;gap:14px;color:var(--fg)}
+/* Home. On a phone it is the mark alone, fixed at the top-left above every sheet, so there is always one way back to the plain map.
+   The wordmark in the masthead holds its place there, and on a wide screen becomes the button itself. */
+.home{position:fixed;left:8px;top:calc(4px + env(safe-area-inset-top,0px));z-index:9;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;background:var(--bg);color:var(--fg);-webkit-tap-highlight-color:transparent;transition:top .32s cubic-bezier(.2,.8,.2,1)}
+.home svg{width:26px;height:26px;display:block}
+.home:active{color:var(--muted)}
+body[data-sheet="full"] .home{top:calc(10px + env(safe-area-inset-top,0px))}
+.mast .wordmark{font-variant:small-caps;letter-spacing:.22em;font-size:1rem;display:flex;align-items:baseline;gap:14px;color:var(--fg);visibility:hidden;width:24px;overflow:hidden;white-space:nowrap}
+.mast .wordmark svg{width:22px;height:22px;flex:none;align-self:center;margin-right:-4px}
 .mast .wordmark small{display:none;font-variant:normal;letter-spacing:0;font-style:italic;font-size:.95rem;color:var(--muted)}
 .search{position:relative;display:grid;grid-template-columns:1fr;gap:.8rem;align-items:baseline}
 .search .lbl{display:none;font-variant:small-caps;letter-spacing:.1em;font-size:1rem;color:var(--muted)}
@@ -106,6 +113,8 @@ body[data-sheet="peek"] #page{top:50%;overflow:hidden;touch-action:none}
 body[data-sheet="full"] #page{top:calc(8px + env(safe-area-inset-top,0px))}
 .handle{position:sticky;top:0;z-index:2;height:28px;display:grid;place-items:center;background:var(--bg);cursor:grab;touch-action:none}
 .handle::before{content:"";width:40px;height:2px;background:var(--faint)}
+/* At full height the handle's strip is tall enough to hold the Home mark, so a page's title starts clear of it. */
+body[data-sheet="full"] .handle{height:44px}
 #page .inner{padding:0 16px calc(40px + env(safe-area-inset-bottom,0px))}
 /* the essay */
 #panel,#sugPanel,#listPanel,#empty{position:relative;padding-top:.6rem}
@@ -233,6 +242,8 @@ label.margin-toggle:not(.sidenote-number){display:none}
   .mast{position:static;flex:none;z-index:auto;padding:max(30px,env(safe-area-inset-top,0px)) 32px 1.2rem;background:none;border-bottom:1px solid var(--rule);margin:0 32px 0 32px;padding-left:0;padding-right:0}
   body.focusing .mast{opacity:1;pointer-events:auto}
   .mast .top{display:block}
+  .home{display:none}
+  .mast .wordmark{visibility:visible;width:auto;overflow:visible}
   .mast .wordmark small{display:inline}
   .search{margin-top:1.3rem;grid-template-columns:auto 1fr}
   .search .lbl,.search .k{display:block}

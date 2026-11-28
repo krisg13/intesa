@@ -17,7 +17,13 @@
 <script src="./config.js"></script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="mark" viewBox="48 48 416 416">
+  <g fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" opacity=".5"><path d="M256 256 150 150M256 256 372 168M256 256 130 299M256 256 236 392M256 256 356 355M150 150 372 168M372 168 356 355M130 299 236 392M150 150 98 98M372 168 430 118M130 299 76 332M356 355 420 412"/></g>
+  <g fill="currentColor"><circle cx="98" cy="98" r="13" opacity=".5"/><circle cx="430" cy="118" r="13" opacity=".5"/><circle cx="76" cy="332" r="13" opacity=".5"/><circle cx="420" cy="412" r="13" opacity=".5"/><circle cx="150" cy="150" r="24"/><circle cx="372" cy="168" r="24"/><circle cx="130" cy="299" r="24"/><circle cx="236" cy="392" r="24"/><circle cx="356" cy="355" r="24"/><circle cx="256" cy="256" r="60" fill="var(--bg)"/><circle cx="256" cy="256" r="34"/></g>
+  <circle cx="256" cy="256" r="54" fill="none" stroke="currentColor" stroke-width="11"/>
+</symbol></svg>
 <div id="app">
+  <button type="button" class="home" id="home" aria-label="Home: back to your map"><svg aria-hidden="true"><use href="#mark"/></svg></button>
   <figure id="fig">
     <canvas id="c"></canvas>
     <div class="hint" id="hint">Choose anyone in the figure, or look up a name or a word.<span class="desk"> Drag to rearrange, scroll to zoom.</span></div>
@@ -31,7 +37,7 @@
   <div id="side">
   <header class="mast">
     <div class="top">
-      <div class="wordmark">Intesa <small>your network, 100 people</small></div>
+      <button type="button" class="wordmark" id="homeWide" title="Back to your map"><svg aria-hidden="true"><use href="#mark"/></svg>Intesa <small>your network, 100 people</small></button>
       <div class="search">
         <span class="lbl">Look up</span>
         <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="a name, a place, a word" aria-label="Search your network">

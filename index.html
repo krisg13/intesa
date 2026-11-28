@@ -42,6 +42,7 @@
     <nav class="modes" aria-label="View">
       <button id="mWeb" class="mode on">Connections</button>
       <button id="mMap" class="mode">Geography</button>
+      <button id="mList" class="mode">People</button>
       <button id="mSug" class="mode">Suggestions</button>
       <button id="theme" class="mode alt" title="Switch theme">Dark</button>
     </nav>
@@ -57,6 +58,11 @@
       <div id="panelBody"></div>
     </article>
 
+    <article id="listPanel" class="col l text" hidden aria-label="Everyone on your map">
+      <button class="close" id="closeList" aria-label="Close">×</button>
+      <div id="listBody"></div>
+    </article>
+
     <article id="sugPanel" class="col l text" hidden aria-label="Suggested connections">
       <button class="close" id="closeSug" aria-label="Close">×</button>
       <div id="sugBody"></div>
@@ -69,7 +75,7 @@
   </div>
 
   <nav id="bar" aria-label="Views and actions">
-    <div class="modes"><button id="bWeb" class="mode on">Connections</button><button id="bMap" class="mode">Geography</button><button id="bSug" class="mode">Suggestions</button></div>
+    <div class="modes"><button id="bWeb" class="mode on">Connections</button><button id="bMap" class="mode">Geography</button><button id="bList" class="mode">People</button><button id="bSug" class="mode">Suggestions</button></div>
     <button type="button" class="speak" id="bSpeak" aria-label="Add someone by voice">Speak</button>
   </nav>
 

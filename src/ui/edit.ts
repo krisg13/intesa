@@ -12,7 +12,8 @@ import { PF, RING, YOU, adj, bfs, buildSuggestions, byId, describeTies, links, l
 import { canListen } from '@/native';
 import { view } from '@/state';
 import type { Draft, Link, Note, Person } from '@/types';
-import { el, esc, field, hint, page, panel, panelBody, q, results, scrimR, sheet, sugPanel, syncEmpty } from '@/ui/dom';
+import { anyPanelOpen, el, esc, field, hint, listPanel, page, panel, panelBody, q, results, scrimR, sheet, sugPanel, syncEmpty } from '@/ui/dom';
+import { renderList } from '@/ui/list';
 import { renderPanel } from '@/ui/panel';
 import { select, setSug } from '@/ui/select';
 import { renderSug } from '@/ui/suggest';
@@ -35,7 +36,7 @@ export function updateStats(){
 export function graphChanged(){
   rebuildIndex(); describeTies(); weighLinks(); buildSuggestions();
   sim.nodes(nodes); (sim.force('link') as ForceLink<Person, Link>).links(links); sim.alpha(.5).restart();
-  updateStats(); fillLists(); if (!sugPanel.hidden) renderSug();
+  updateStats(); fillLists(); if (!sugPanel.hidden) renderSug(); if (!listPanel.hidden) renderList();
 }
 function recordLink(a: string, b: string, added: boolean){
   const k=lkey(a,b); const drop=(arr: [string, string][])=>{ const i=arr.findIndex(([x,y])=>lkey(x,y)===k); if (i>=0) arr.splice(i,1); };
@@ -139,7 +140,7 @@ export function addPerson(name: string){
   results.hidden=true; q.value=''; view.matchSet=null; q.blur(); select(p); startEdit(p); setFocus(true);
 }
 /** Focus mode: the form takes the whole screen and the map steps back. */
-export function setFocus(on: boolean){ document.body.classList.toggle('focusing',on); el('scrimFull').classList.toggle('on',on); panel.classList.toggle('center',on); if (on) scrimR.classList.remove('on'); sheet(on?'full':(panel.hidden&&sugPanel.hidden?null:'peek')); }
+export function setFocus(on: boolean){ document.body.classList.toggle('focusing',on); el('scrimFull').classList.toggle('on',on); panel.classList.toggle('center',on); if (on) scrimR.classList.remove('on'); sheet(on?'full':(anyPanelOpen()?'peek':null)); }
 export function startNew(){ setFocus(true);
   results.hidden=true; q.value=''; view.matchSet=null; setSug(null); view.selected=null; view.pathNodes=new Set(); view.pathLinks=new Set(); view.pathIdx=new Map(); view.pathSeq=[]; hint.classList.add('gone');
   const tmp=blankPerson(); tmp.isNew=true; view.editing=tmp;

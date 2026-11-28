@@ -6,6 +6,6 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   base: './',
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  build: { target: 'es2022', sourcemap: true },
+  build: { target: 'es2022' },
   test: { environment: 'node', include: ['tests/**/*.test.ts'] },
 });

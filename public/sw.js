@@ -1,15 +1,18 @@
-// Intesa service worker: keep the app shell so it opens offline, and refresh it in the background.
-const VERSION = 'intesa-v1';
-const SHELL = ['./', './index.html', './manifest.webmanifest',
+// Intesa service worker: keep the app shell so the installed web app opens offline.
+// Only this site's own files are handled. The database, and anything else off-site, always goes straight to the network.
+const VERSION = 'intesa-v2';
+const SHELL = ['./', './manifest.webmanifest',
   './fonts/et-book-roman-line-figures.woff', './fonts/et-book-display-italic-old-style-figures.woff', './fonts/et-book-bold-line-figures.woff',
-  './icons/icon-192.png', './icons/icon-512.png',
-  'https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => Promise.allSettled(SHELL.map(u => c.add(new Request(u, {mode: u.startsWith('http') ? 'no-cors' : 'same-origin'}))))).then(() => self.skipWaiting())); });
+  './icons/icon-192.png', './icons/icon-512.png'];
+const keep = (req, res) => { if (res && res.ok) caches.open(VERSION).then(c => c.put(req, res.clone())); return res; };
+self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => Promise.allSettled(SHELL.map(u => c.add(u)))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(caches.match(e.request).then(hit => {
-    const net = fetch(e.request).then(res => { if (res && (res.ok || res.type === 'opaque')) caches.open(VERSION).then(c => c.put(e.request, res.clone())); return res; }).catch(() => hit);
-    return hit || net;
-  }));
+  const req = e.request; if (req.method !== 'GET') return;
+  const url = new URL(req.url); if (url.origin !== self.location.origin) return;
+  // The page itself and its configuration: the network's copy when there is one, the kept copy when offline.
+  if (req.mode === 'navigate' || /(\/|\/index\.html|\/config\.js)$/.test(url.pathname)) {
+    e.respondWith(fetch(req).then(res => keep(req, res)).catch(() => caches.match(req).then(hit => hit || caches.match('./')))); return; }
+  // Everything else is named by its contents or never changes: the kept copy first.
+  e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => keep(req, res))));
 });

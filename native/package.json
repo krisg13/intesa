@@ -1,0 +1,8 @@
+{
+  "name": "intesa-native",
+  "version": "0.1.0",
+  "private": true,
+  "description": "What the Intesa page asks of a phone: listen, and pick contacts. iOS today; Android implements the same two plugins.",
+  "capacitor": { "ios": { "src": "ios" } },
+  "peerDependencies": { "@capacitor/core": ">=8.0.0" }
+}

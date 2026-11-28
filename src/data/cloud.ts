@@ -17,6 +17,8 @@ import { select } from '@/ui/select';
 
 const client: SupabaseClient<Database> | null = CFG ? createClient<Database>(CFG.url, CFG.anonKey, { auth:{ persistSession:true, autoRefreshToken:true, detectSessionInUrl:false } }) : null;
 let user: User | null=null, pending=false, quietUntil=0;
+/** Counts our own writes. A reload that started before a write must not overwrite what the write changed. */
+let writes=0;
 /** Display names of the agents that have written to this map, by client id. */
 const names: Record<string, string>={};
 const dstr=(iso: string)=>new Date(iso).toLocaleDateString('en',{month:'short',day:'numeric'});
@@ -26,14 +28,14 @@ const forgetSession=()=>{ try{ Object.keys(localStorage).filter(k=>/^sb-.*-auth-
 type Result = { error: { code?: string } | null };
 let chain: Promise<void>=Promise.resolve();
 function run(what: string, fn: (db: SupabaseClient<Database>) => PromiseLike<Result>){
-  quietUntil=Date.now()+1500;
+  quietUntil=Date.now()+1500; writes++;
   chain=chain.then(()=>fn(client!)).then(res=>{ if (res&&res.error&&res.error.code!=='23505') throw res.error; }).catch(e=>{ console.warn('cloud:',what,e); say(`Could not save ${what}. It will not be on your other devices.`); });
   return chain;
 }
 
-/** Replace the map with what the database holds, keeping everyone where they already were on screen. */
+/** Bring the map in line with the database, keeping everyone already on screen where they are. */
 async function load(){
-  const db=client!;
+  const db=client!; const asOf=writes;
   const [pr,pe,ti,no,ac]=await Promise.all([
     db.from('profiles').select('*').eq('id',user!.id).maybeSingle(),
     db.from('people').select('*').order('created_at'),
@@ -41,13 +43,15 @@ async function load(){
     db.from('notes').select('id,person_id,kind,body,created_at,created_by').order('created_at',{ascending:false}),
     db.from('activity').select('actor').neq('actor','you').order('at',{ascending:false}).limit(200) ]);
   const err=pr.error||pe.error||ti.error||no.error; if (err) throw err;
+  // We wrote, or a form opened, while this was in flight: what came back may predate it. Try again when things are quiet.
+  if (asOf!==writes||view.editing||view.dictate){ pending=true; return; }
   for (const a of new Set((ac.data||[]).map(x=>x.actor))) if (!names[a]){ const r=await db.rpc('actor_name',{ cid:a }); names[a]=typeof r.data==='string'?r.data:a; }
   if (pr.data){ const p=pr.data; YOU.name=p.name||'You'; YOU.title=p.title||''; YOU.company=p.company||''; YOU.school=p.school||''; YOU.city=p.city||''; YOU.tags=p.tags||[]; }
   const prev=new Map(nodes.map(n=>[n.id,n])); const now=performance.now();
   nodes.length=0; nodes.push(YOU); links.length=0;
-  (pe.data||[]).forEach(r=>{ const n=toNode(r); const old=prev.get(n.id);
-    if (old){ const { x,y,vx,vy,born,life,hs,gx,gy }=old; Object.assign(n,{ x,y,vx,vy,born,life,hs,gx,gy }); }
-    else { n.x=(YOU.x||view.W/2)+(R()-.5)*160; n.y=(YOU.y||view.H/2)+(R()-.5)*160; n.born=now; n.life=0; n.hs=1; placeGeo(n); }
+  (pe.data||[]).forEach(r=>{ const fresh=toNode(r); const old=prev.get(fresh.id); let n: Person;
+    if (old) n=Object.assign(old,fresh);   // the same object with new facts, so a page or form holding this person stays valid
+    else { n=fresh; n.x=(YOU.x||view.W/2)+(R()-.5)*160; n.y=(YOU.y||view.H/2)+(R()-.5)*160; n.born=now; n.life=0; n.hs=1; placeGeo(n); }
     nodes.push(n); });
   const ids=new Set(nodes.map(n=>n.id));
   (ti.data||[]).forEach(t=>{ const a=t.a_id||'you', b=t.b_id; if (ids.has(a)&&ids.has(b)) links.push(tie(a,b)); });
@@ -58,7 +62,8 @@ async function load(){
 }
 // Something changed in the database. Reload soon, but not in the middle of our own writes or while a form is open.
 let timer: ReturnType<typeof setTimeout> | undefined;
-function kick(){ if (Date.now()<quietUntil||view.editing||view.dictate){ pending=true; return; } clearTimeout(timer); timer=setTimeout(()=>load().catch(e=>console.warn('cloud: reload',e)),400); }
+const busy=()=>Date.now()<quietUntil||!!view.editing||!!view.dictate;
+function kick(){ if (busy()){ pending=true; return; } clearTimeout(timer); timer=setTimeout(()=>{ if (busy()){ pending=true; return; } load().catch(e=>console.warn('cloud: reload',e)); },400); }
 
 export const cloud = {
   /** True once signed in. Until then every write below does nothing and the page keeps its edits locally. */

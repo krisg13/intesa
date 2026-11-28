@@ -2,41 +2,66 @@ Intesa
 
 A map of the people you know, and how you are connected. Phone-first; sample data until you sign in.
 
+One web app, built once and shipped three ways: the website (GitHub Pages), the iPhone app (Capacitor), and later Android.
+Supabase holds the data; agents such as Claude and Grok read and write it through an MCP server.
+
 Layout
-- `index.html` — the whole app, one file. `config.js` says which Supabase project it talks to (empty = sample data only).
-- `oauth/consent/` — the page agents send you to when they ask to connect.
-- `supabase/` — the backend: `migrations/` (schema, RLS, provenance), `functions/mcp/` (the MCP server), `templates/` (sign-in mail).
-- `ios/` — the native iPhone shell (see `ios/README.md`).
-- `manifest.webmanifest`, `sw.js`, `icons/`, `fonts/` — install and typography.
+- `index.html`, `src/` — the app. TypeScript, no UI framework; the map is drawn on a canvas with d3-force.
+  - `src/model.ts` — people, ties and everything worked out from them. No DOM; fully unit-tested.
+  - `src/data/` — the sample map, edits kept in the browser, and sync with Supabase (`cloud.ts`, `rows.ts`).
+  - `src/graph/` — layout, drawing, pointer input, the Geography projection.
+  - `src/ui/` — the person page, edit form, search, views, account sheet.
+  - `src/voice/` — speech to sentence to fields. `parse.ts` is the rule parser.
+  - `src/native.ts` — the two things the page asks of a phone: `Speech` and `ContactPicker`.
+  - `src/state.ts` — what is on screen right now, shared by drawing and panels.
+- `public/` — files served as they are: fonts, icons, manifest, service worker, `config.js`, the OAuth consent page.
+- `native/` — the Capacitor plugin that implements `Speech` and `ContactPicker` on iOS (Swift). Android goes beside it.
+- `ios/` — the Xcode project Capacitor generates and syncs.
+- `supabase/` — schema (`migrations/`), the MCP server (`functions/mcp/`), generated types (`functions/_shared/`), sign-in mail.
+- `tests/` — unit tests for the model, the parser, vCards and row mapping.
+
+Commands
+    npm install
+    npm run dev          # the app at http://localhost:5173, sample data
+    npm run check        # type-check and unit tests
+    npm run build        # dist/, used by the website and the phone apps
+    npm run ios          # build, then copy into the iOS project; open ios/App/App.xcodeproj and Run
+    npm run types        # regenerate database types from the local Supabase stack
+
+iPhone app
+Needs Xcode. `npm run ios`, open `ios/App/App.xcodeproj`, pick your team under Signing, choose your phone, Run.
+Listening uses Apple's on-device SpeechAnalyzer on iOS 26 and later, with the names on your map as hints, and the older
+recogniser before that. The Simulator has no speech model, so Speak can only be judged on a real phone.
+If an older Intesa build is on the device or simulator, delete it first: iOS keeps the old window setup otherwise.
 
 Backend
-Supabase: Postgres with Row Level Security, so each person sees only their own map; Auth with emailed codes; an Edge Function that
-serves the Model Context Protocol so Claude Desktop, Claude Code, Grok and other agents can read and write the map as the signed-in
-person. Every row records who wrote it: `you`, or the agent's OAuth client id (shown by name in the app).
+Supabase: Postgres with Row Level Security, so each person sees only their own map; sign-in by emailed code; an Edge Function
+that serves the Model Context Protocol. Every row records who wrote it: `you`, or an agent's client id, shown by name in the app.
 
-Tables: `profiles` (you), `people`, `ties` (a_id null = you), `notes`, `lists`, `todos`, `activity` (who changed what).
+Tables: `profiles`, `people`, `ties` (a_id null = you), `notes`, `lists`, `todos`, `activity`.
 MCP tools: whoami, search_people, get_person, create_person, update_person, delete_person, connect_people, disconnect_people,
 add_note, list_notes, delete_note, list_todos, add_todo, update_todo, complete_todo, delete_todo, list_lists, create_list,
 who_is_overdue, recent_activity.
 
-Run it locally
-    brew install supabase/tap/supabase           # once; Docker Desktop must be running
+Run the backend locally (Docker running; ports are in the 544xx range so they do not collide with another project):
+    brew install supabase/tap/supabase
     echo '[]' > supabase/signing_keys.json && supabase gen signing-key --algorithm ES256 --append   # once, never committed
-    export INTESA_SITE_URL=http://127.0.0.1:8765/intesa
-    supabase start                                # API on :54421, Studio on :54423, mail catcher on :54424
+    export INTESA_SITE_URL=http://localhost:5173
+    supabase start
     cp supabase/functions/mcp/.env.example supabase/functions/.env
     supabase functions serve mcp --env-file supabase/functions/.env
-Serve this folder at http://127.0.0.1:8765/intesa/ (e.g. a symlink named `intesa` inside a folder served by `python3 -m http.server 8765`),
-then in the browser: localStorage.setItem('intesa.supabase', JSON.stringify({url:'http://127.0.0.1:54421', anonKey:'<publishable key from supabase status>'})).
-Sign-in codes arrive in the mail catcher.
+Point the page at it from the browser console, then reload:
+    localStorage.setItem('intesa.supabase', JSON.stringify({ url: 'http://127.0.0.1:54421', anonKey: '<publishable key from supabase status>' }))
+Sign-in codes arrive in the local mail catcher at http://127.0.0.1:54424.
 
 Deploy the backend
     supabase link --project-ref <ref>
-    INTESA_SITE_URL=https://krisg13.github.io/intesa supabase config push     # auth settings, OAuth server, mail template
-    supabase db push                                                          # migrations
+    INTESA_SITE_URL=https://krisg13.github.io/intesa supabase config push
+    supabase db push
     supabase functions deploy mcp
-Then put the project URL and publishable key into `config.js` and push this repo (GitHub Pages serves it). The MCP address agents use
-is `<project url>/functions/v1/mcp`; the consent page must be reachable at `<site url>/oauth/consent/`.
+Then put the project URL and publishable key in `public/config.js`. Agents connect to `<project url>/functions/v1/mcp`;
+the consent page is served at `<site url>/oauth/consent/`.
 
-Redeploy the page
-Copy the working file over `index.html`, run `ios/sync-web.sh`, commit, push. Bump `VERSION` in `sw.js` when the shell changes.
+Publishing the website
+Pushing to `main` runs `.github/workflows/pages.yml`: check, build, publish `dist/` to GitHub Pages. The repository's Pages
+source must be set to "GitHub Actions". Bump `VERSION` in `public/sw.js` when the files the service worker keeps change.

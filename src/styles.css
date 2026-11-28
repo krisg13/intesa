@@ -39,6 +39,8 @@ body.focusing .cap,body[data-sheet] .cap{opacity:0}
 .cap .legend i.d{border-style:dotted}
 .cap .legend i.p{border-radius:0;transform:rotate(45deg) scale(.85);border-color:var(--warm)}
 .cap .legend i.s{border-color:var(--warm);border-style:dashed}
+/* The name, set at the foot of the home screen like a signature under a figure. A wide screen has it in the masthead instead. */
+.cap .sig{margin-right:auto;font-variant:small-caps;letter-spacing:.22em;font-size:1.05rem;line-height:1.45;color:var(--fg)}
 .cap .stats{text-align:right;font-variant-numeric:oldstyle-nums;max-width:70%}
 .cap .stats b{font-weight:400;color:var(--fg)}
 .hint{position:absolute;left:0;right:0;top:calc(66px + env(safe-area-inset-top,0px));text-align:center;font-style:italic;font-size:1rem;color:var(--muted);pointer-events:none;transition:opacity .6s;padding:0 28px}
@@ -234,6 +236,7 @@ label.margin-toggle:not(.sidenote-number){display:none}
   #fig{right:auto;width:var(--figw);border-right:1px solid var(--rule)}
   .cap{left:max(28px,env(safe-area-inset-left,0px));right:28px;bottom:max(22px,env(safe-area-inset-bottom,0px));font-size:.95rem;justify-content:space-between}
   body[data-sheet] .cap{opacity:1}
+  .cap .sig{display:none}
   .cap .legend{display:flex}
   .cap .stats{max-width:none}
   .hint{top:max(22px,env(safe-area-inset-top,0px));padding:0 16px}

@@ -91,9 +91,9 @@ export function importSheet() {
     <div class="plist ways">
       ${ContactPicker ? way('impAll', 'Everyone in this phone’s contacts', 'All of them at once. Leave out whoever you like.') : ''}
       ${canPickContacts ? way('impPick', 'Choose from contacts', 'Tick the few you want.') : ''}
-      ${way('impFile', 'A file', 'LinkedIn connections, or contact cards from a Mac, iCloud or Google.')}
+      <label class="pl" id="impFile" for="impInput"><span class="n">A file</span><span class="m">LinkedIn connections, or contact cards from a Mac, iCloud or Google.</span></label>
     </div>
-    <input type="file" id="impInput" hidden accept=".zip,.csv,.vcf,application/zip,text/csv,text/vcard,text/x-vcard,text/comma-separated-values">
+    <input type="file" id="impInput" class="filepick" tabindex="-1" accept=".zip,.csv,.vcf,application/zip,text/csv,text/vcard,text/x-vcard,text/comma-separated-values">
     <p class="note" id="impMsg" hidden></p>
     <section><h3>Where the files come from</h3>
       <p class="note"><b>LinkedIn.</b> Settings, then Data privacy, then Get a copy of your data; tick Connections. LinkedIn emails a link, usually within minutes. Choose the .zip it gives you, as it is.</p>
@@ -104,7 +104,7 @@ export function importSheet() {
   const input = panelBody.querySelector<HTMLInputElement>('#impInput')!;
   panelBody.querySelector('#impAll')?.addEventListener('click', everyone);
   panelBody.querySelector('#impPick')?.addEventListener('click', pick);
-  panelBody.querySelector('#impFile')!.addEventListener('click', () => input.click());
+  // "A file" is a label for the file field, so the phone opens its own picker; a scripted click on a hidden field is ignored inside the app
   input.addEventListener('change', () => { const f = input.files && input.files[0]; input.value = ''; if (f) file(f); });
   panelBody.querySelector('#impCancel')!.addEventListener('click', close);
 }

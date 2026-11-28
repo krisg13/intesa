@@ -182,6 +182,12 @@ label.margin-toggle:not(.sidenote-number){display:none}
 .pl:hover .n{text-decoration:underline;text-underline-offset:3px}
 /* Bringing people in: the ways in, and the list to look over. A name left out is struck through. */
 .ways{margin-top:1rem}
+/* the file row is a label (see contacts.ts); undo the form's label styling so it reads like its neighbours */
+.edit .ways label.pl{grid-template-columns:1fr auto;gap:0 10px;margin-top:0;cursor:pointer}
+.edit .ways label.pl .n{font-variant:normal;letter-spacing:0;font-size:inherit;color:var(--fg)}
+.edit .ways label.pl .m{font-variant:normal;letter-spacing:0;font-size:1rem;color:var(--muted)}
+/* kept out of sight but still a real file field: the form's own input styling must not reach it */
+.edit input.filepick{position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none;-webkit-appearance:auto;appearance:auto}
 .ways .pl,.picks .pl{-webkit-tap-highlight-color:transparent}
 .ways .pl{padding:.8rem 0}
 .picks .pl.out .n{text-decoration:line-through;color:var(--faint)}

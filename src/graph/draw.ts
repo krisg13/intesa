@@ -146,7 +146,7 @@ function drawMap(k: number){
     ctx.globalAlpha=.88*a; ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill(); }
   // Your own city wears the ring you wear on the other view; the city of whoever is open gets a heavier one.
   ctx.strokeStyle = view.tokens.fg; ctx.globalAlpha=1;
-  const home = spots.find(s=>s.name===YOU.city); if (home && !chosen){ ctx.lineWidth=1/k; ctx.beginPath(); ctx.arc(home.x,home.y,home.r+3.5/k,0,Math.PI*2); ctx.stroke(); }
+  const home = spots.find(s=>s.name===YOU.city); if (home && !chosen && dim(home)===1){ ctx.lineWidth=1/k; ctx.beginPath(); ctx.arc(home.x,home.y,home.r+3.5/k,0,Math.PI*2); ctx.stroke(); }
   const open = chosen && spots.find(s=>s.name===chosen); if (open){ ctx.lineWidth=1.4/k; ctx.beginPath(); ctx.arc(open.x,open.y,open.r+4/k,0,Math.PI*2); ctx.stroke(); }
 
   ctx.restore();   // names may run past the edge of the map

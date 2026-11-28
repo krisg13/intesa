@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "tsc --noEmit && vitest run",
-    "types": "supabase gen types typescript --local > supabase/functions/_shared/database.types.ts",
+    "types": "supabase gen types typescript > supabase/functions/_shared/database.types.ts",
     "ios": "vite build && cap sync ios"
   },
   "dependencies": {

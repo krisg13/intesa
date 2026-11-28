@@ -1,39 +1,45 @@
-// @ts-nocheck
+// Intesa starts here. The order matters: the map's data first, then the canvas that draws it, then the controls.
 import * as d3 from '@/lib/d3';
+import { CLOUD } from '@/config';
 import { cloud } from '@/data/cloud';
-import { init_sample_1, init_sample_2 } from '@/data/sample';
-import { init_store_1 } from '@/data/store';
-import { animate, canvas, init_draw_1, resize } from '@/graph/draw';
-import { init_geo_1 } from '@/graph/geo';
-import { fitK, init_interact_1, zoom } from '@/graph/interact';
-import { init_sim_1 } from '@/graph/sim';
-import { init_model_1, init_model_2 } from '@/model';
+import { addSampleThreads, buildSample } from '@/data/sample';
+import { restoreLocalEdits } from '@/data/store';
+import { animate, canvas, initTheme, resize } from '@/graph/draw';
+import { buildLand, placeGeo } from '@/graph/geo';
+import { fitK, initPointer, zoom } from '@/graph/interact';
+import { initSim } from '@/graph/sim';
+import { buildSuggestions, describeTies, nodes, rebuildIndex, stampBirth, weighLinks } from '@/model';
+import { isNative } from '@/native';
 import { view } from '@/state';
-import { init_contacts_1 } from '@/ui/contacts';
+import { initContacts } from '@/ui/contacts';
 import { hint, q, say } from '@/ui/dom';
-import { fillLists, init_edit_1, updateStats } from '@/ui/edit';
-import { init_modes_1 } from '@/ui/modes';
+import { fillLists, initEdit, updateStats } from '@/ui/edit';
+import { initModes } from '@/ui/modes';
 import { inViewer } from '@/ui/save';
-import { init_search_1 } from '@/ui/search';
-import { init_voice_1 } from '@/voice/voice';
+import { initSearch } from '@/ui/search';
+import { initVoice } from '@/voice/voice';
 
-init_sample_1();
-init_store_1();
-init_model_1();
-init_sample_2();
-init_model_2();
-init_draw_1();
-init_geo_1();
-init_sim_1();
-init_interact_1();
-init_search_1();
-init_modes_1();
-init_edit_1();
-init_voice_1();
-init_contacts_1();
-// installable: on its own https address the service worker keeps the shell for offline use; inside the artifact viewer there is nothing to register
-if ('serviceWorker' in navigator && !inViewer() && /^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){ addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }); }
+// The map. Signed out, it is the sample plus whatever was edited in this browser; signed in, it starts with you alone
+// and fills from the database once the session is confirmed (cloud.start, below).
+if (!CLOUD){ buildSample(); restoreLocalEdits(); }
+rebuildIndex(); describeTies();
+if (!CLOUD) addSampleThreads();
+weighLinks(); stampBirth(); buildSuggestions();
+
+// The canvas.
+initTheme();
+buildLand(); nodes.forEach(placeGeo);
+initSim();
+initPointer();
+
+// The controls.
+initSearch(); initModes(); initEdit(); initVoice(); initContacts();
 q.addEventListener('input',()=>say(''));
+
+// Installable: on its own https address the service worker keeps the shell for offline use. The phone app carries
+// its own copy, and inside the artifact viewer there is nothing to register.
+if ('serviceWorker' in navigator && !isNative && !inViewer() && /^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){ addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }); }
+
 updateStats();
 fillLists();
 cloud.start();

@@ -1,0 +1,62 @@
+import type { SimulationNodeDatum } from 'd3-force';
+import type { ZoomTransform } from 'd3-zoom';
+
+/** The text fields of a person that the edit form reads and writes. */
+export type Field = 'name' | 'title' | 'company' | 'city' | 'school' | 'workEmail' | 'personalEmail' | 'phone' | 'linkedin' | 'facebook' | 'instagram' | 'xhandle' | 'where' | 'when';
+
+/** How someone who is not a direct contact came to be on the map. */
+export interface Via { id: string; how: 'cc' | 'invite' | 'group' | 'note' | 'intro' | 'said'; n?: number; last?: string; q?: string }
+export interface Thread { ch: string; subject: string; date: string; snippet: string }
+
+/**
+ * A person on the map. `degree` is the ring they are drawn in (0 is you); `ring` is the ring they were given,
+ * by you or by the data. The layout fields at the end are filled in when the map is built, before anything draws.
+ */
+export interface Person extends SimulationNodeDatum, Partial<Record<Field, string>> {
+  id: string; name: string; title: string; company: string; school: string; city: string;
+  tags: string[]; degree: number; ring?: number; sources: string[]; anchors?: string[];
+  via?: Via; threads?: Thread[]; emailCount?: number; lastContact?: string;
+  /** Who added them: "you", or an agent's client id. */
+  by?: string;
+  /** True while they exist only in the add form. */
+  isNew?: boolean;
+  x: number; y: number; deg: number; born: number; life: number; hs: number; gx: number; gy: number;
+}
+type Layout = 'x' | 'y' | 'deg' | 'born' | 'life' | 'hs' | 'gx' | 'gy';
+/** A person as data, before the map has placed them. */
+export type PersonData = Omit<Person, Layout> & Partial<Pick<Person, Layout>>;
+
+/**
+ * A tie between two people. It is created holding two ids; d3 replaces them with the people themselves when the
+ * simulation takes the list. Code that may run before that reads the ends through `sid`.
+ */
+export interface Link { source: Person; target: Person; reason: string; w: number }
+
+export interface Shared { k: 'company' | 'school' | 'city' | 'tag'; v: string; w: number }
+export interface Pair { a: Person; b: Person }
+export interface Suggestion extends Pair { s: Shared[]; score: number }
+export interface Hop { a: Person; b: Person; l: Link | undefined }
+
+export interface Note { k: string; t: string; d: string; id?: string; by?: string }
+export type PersonRecord = Record<Field, string> & { tags: string[]; ring: number };
+/** Edits made to the sample map, kept in this browser. Unused once signed in. */
+export interface Store {
+  people: Record<string, PersonRecord>; added: { id: string; name: string }[]; removed: string[];
+  linksAdded: [string, string][]; linksRemoved: [string, string][]; notes: Record<string, Note[]>;
+}
+
+/** The edit form's working copy. */
+export type Draft = Record<Field, string> & { tags: string[]; ring: number; links: Set<string>; note?: { k: string; t: string } | null };
+export interface Dictate { text: string; listening: boolean; status: string }
+/** What a spoken sentence was understood to say. */
+export interface Parsed { name: string; where: string; when: string; through: string; company: string; title: string; reason: string }
+
+export interface Tokens { bg: string; fg: string; muted: string; accent: string; deg2: string; deg3: string; path: string; warm: string; you: string; light: boolean }
+
+export interface View {
+  W: number; H: number; DPR: number; transform: ZoomTransform; mode: 'web' | 'map';
+  hover: Person | null; selected: Person | null;
+  pathNodes: Set<Person>; pathLinks: Set<Link | undefined>; pathIdx: Map<Person, number>; pathSeq: Hop[]; pathT0: number;
+  matchSet: Set<string> | null; sugActive: Pair | null; tokens: Tokens;
+  editing: Person | null; draft: Draft | null; dictate: Dictate | null;
+}

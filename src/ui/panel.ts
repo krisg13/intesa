@@ -1,20 +1,22 @@
-// @ts-nocheck
+// A person's page: how you know them, the path to them, what you share, what you remember.
 import { cloud } from '@/data/cloud';
 import { store } from '@/data/store';
 import { socialUrl } from '@/lib/vcard';
 import { KINDS, YOU, adj, byId, linkBetween, nodes, shared } from '@/model';
 import { view } from '@/state';
-import { esc, panelBody } from '@/ui/dom';
+import type { Field, Person, Shared } from '@/types';
+import { esc, field, panelBody } from '@/ui/dom';
 import { addNote, deleteNote, renderEdit, startEdit } from '@/ui/edit';
 import { showSave } from '@/ui/save';
 import { setSug } from '@/ui/select';
 
-export const why = s => s.map(x=>x.k==='company'?'both at '+x.v:x.k==='school'?'both went to '+x.v:x.k==='city'?'both in '+x.v:'both into '+x.v).join(', ');
+export const why = (s: Shared[]) => s.map(x=>x.k==='company'?'both at '+x.v:x.k==='school'?'both went to '+x.v:x.k==='city'?'both in '+x.v:'both into '+x.v).join(', ');
 let snN=0;
-function sn(t){ snN++; return `<label for="sn-${snN}" class="margin-toggle sidenote-number"></label><input type="checkbox" id="sn-${snN}" class="margin-toggle"><span class="sidenote">${t}</span>`; }
-function lead(n){
+/** A sidenote: provenance in the margin on a wide screen, behind a numeral on a phone. */
+function sn(t: string){ snN++; return `<label for="sn-${snN}" class="margin-toggle sidenote-number"></label><input type="checkbox" id="sn-${snN}" class="margin-toggle"><span class="sidenote">${t}</span>`; }
+function lead(n: Person){
   const first = n.name.split(' ')[0]||n.name; const v=n.via, who=v&&byId.get(v.id); const c=[0,0,0,0]; nodes.forEach(m=>c[m.degree]++);
-  const pl = (k,w) => `${k} ${w}${k>1?'s':''}`;
+  const pl = (k: number, w: string) => `${k} ${w}${k>1?'s':''}`;
   if (n.degree===0) return `<p><span class="newthought">The centre of the map.</span> ${c[1]} people you know first-hand, ${c[2]} seen beside them in your mail and calendar, and ${c[3]} who exist only as names. ${sn('Nothing here comes from other users. Intesa reads your own contacts, mail, calendar and notes.')}</p>`;
   if (n.degree===1){
     const firstSeen = who ? (v.how==='cc'?`first cc’d with ${esc(who.name)}`:v.how==='invite'?`first on a calendar invite with ${esc(who.name)}`:v.how==='group'?`first in a group text with ${esc(who.name)}`:v.how==='note'?`first in your note on ${esc(who.name)}`:v.how==='intro'?`introduced by ${esc(who.name)}`:`first mentioned by ${esc(who.name)}`) : '';
@@ -25,14 +27,14 @@ function lead(n){
   }
   if (n.degree===2){
     if (!who) return `<p><span class="newthought">You have never written to ${esc(first)}.</span> You placed them in the second ring yourself.${sn('Seen. Present around people you know, never addressed directly.')}</p>`;
-    const how = v.how==='cc' ? `cc’d on ${pl(v.n,'thread')}, most recently ${esc(v.last)}` : v.how==='invite' ? `on ${pl(v.n,'calendar invite')}, the last ${esc(v.last)}` : `in a group text, last active ${esc(v.last)}`;
+    const how = v.how==='cc' ? `cc’d on ${pl(v.n!,'thread')}, most recently ${esc(v.last)}` : v.how==='invite' ? `on ${pl(v.n!,'calendar invite')}, the last ${esc(v.last)}` : `in a group text, last active ${esc(v.last)}`;
     return `<p><span class="newthought">You have never written to ${esc(first)}.</span> They turned up alongside ${esc(who.name)}, ${how}.${sn(`Seen, by way of ${esc(n.sources.join(' and '))}. One of ${c[2]} people in the second ring.`)}</p>`;
   }
   if (!who) return `<p><span class="newthought">${esc(first)} exists here only as a name.</span> You added them without any contact of your own.${sn('Mentioned. The third ring.')}</p>`;
   const how = v.how==='note' ? `Your note on ${esc(who.name)} says “${esc(v.q)}”.` : v.how==='intro' ? `${esc(who.name)} offered to introduce you, ${esc(v.last)}; it has not happened yet.` : `${esc(who.name)} calls them “${esc(v.q)}”.`;
   return `<p><span class="newthought">${esc(first)} exists here only as context.</span> ${how}${sn(`Mentioned. No contact of your own; one of ${c[3]} names in the third ring.`)}</p>`;
 }
-export function renderPanel(n,path){
+export function renderPanel(n: Person, path: Person[]){
   if (view.editing===n) return renderEdit(n);
   const sharedYou = shared(YOU,n);
   const connectors = path.length>2 ? path.slice(1,-1) : [];
@@ -41,16 +43,17 @@ export function renderPanel(n,path){
   if (n.where && n.degree) hopItems.splice(hopItems.length-1,0,`<li class="place"><span class="who">${esc(n.where)}</span><span class="why"><b>${esc(n.when||'a place')}</b></span></li>`);
   const hops = hopItems.join('');
   const first = n.name.split(' ')[0]||n.name;
-  const mine = (store.notes[n.id]||[]).map((x,i)=>({...x,i}));
-  const samples = (n.threads||[]).map(t=>({k:'Conversation',src:t.ch,d:t.date,t:`${t.subject}. ${t.snippet}`,sample:true}));
+  type Row = { k: string; t: string; d?: string; src?: string; by?: string; sample?: boolean; i?: number };
+  const mine: Row[] = (store.notes[n.id]||[]).map((x,i)=>({...x,i}));
+  const samples: Row[] = (n.threads||[]).map(t=>({k:'Conversation',src:t.ch,d:t.date,t:`${t.subject}. ${t.snippet}`,sample:true}));
   const notesHtml = [...mine,...samples].map(x=>`<div class="tn"><span class="k">${esc(x.k)}${x.src?`, <b>${esc(x.src)}</b>`:''}${x.by&&x.by!=='you'?`, <b>by ${esc(cloud.actorName(x.by))}</b>`:''}</span><p>${esc(x.t)}</p><span class="when">${esc(x.d||'')}</span>${x.sample?'<span></span>':`<button type="button" class="x" data-del="${x.i}" aria-label="Delete note">×</button>`}</div>`).join('');
   const tissueHtml = `${notesHtml?`<div class="tissue">${notesHtml}</div>`:`<p class="note">Nothing yet. Family, background, what you last talked about: anything that helps you remember ${esc(first)}.</p>`}
     <form class="addnote"><select name="k" aria-label="Kind">${KINDS.map(k=>`<option>${k}</option>`).join('')}</select><input name="t" placeholder="add something about ${esc(first)}" autocomplete="off"></form>`;
-  const soc = [['linkedin','LinkedIn','https://www.linkedin.com/in/'],['facebook','Facebook','https://www.facebook.com/'],['instagram','Instagram','https://www.instagram.com/'],['xhandle','X','https://x.com/']].filter(([k])=>n[k]).map(([k,label,base])=>`<a href="${esc(socialUrl(n[k],base))}" target="_blank" rel="noopener">${label}</a>`).join('');
+  const soc = ([['linkedin','LinkedIn','https://www.linkedin.com/in/'],['facebook','Facebook','https://www.facebook.com/'],['instagram','Instagram','https://www.instagram.com/'],['xhandle','X','https://x.com/']] as [Field, string, string][]).filter(([k])=>n[k]).map(([k,label,base])=>`<a href="${esc(socialUrl(n[k],base))}" target="_blank" rel="noopener">${label}</a>`).join('');
   const reach = [n.workEmail?`<div><span>Work</span><a href="mailto:${esc(n.workEmail)}">${esc(n.workEmail)}</a></div>`:'', n.personalEmail?`<div><span>Personal</span><a href="mailto:${esc(n.personalEmail)}">${esc(n.personalEmail)}</a></div>`:'', n.phone?`<div><span>Phone</span><a href="tel:${esc(n.phone.replace(/[^+\d]/g,''))}">${esc(n.phone)}</a></div>`:''].join('');
   const intros = connectors.length ? connectors.map((c,i)=>{ const next=path[i+2]; const l=linkBetween(c,next); const to = next===n ? '' : ` to ${esc(next.name)}`;
     return `<div class="row"><span>Ask ${esc(c.name)} for an intro${to}.</span><span class="m">${esc(l?l.reason:'')}${c.emailCount?`; you and ${esc(c.name.split(' ')[0])}: ${c.emailCount} emails${c.emailCount>25?', <b>warm</b>':''}`:''}</span></div>`; }).join('') : '';
-  const tissue = nodes.filter(m=>m!==n&&m.degree>0&&m.degree<3&&!adj.get(n.id).has(m.id)).map(m=>({m,s:shared(n,m)})).filter(x=>x.s.length).sort((a,b)=>b.s.reduce((t,x)=>t+x.w,0)-a.s.reduce((t,x)=>t+x.w,0)).slice(0,3);
+  const tissue = nodes.filter(m=>m!==n&&m.degree>0&&m.degree<3&&!adj.get(n.id)!.has(m.id)).map(m=>({m,s:shared(n,m)})).filter(x=>x.s.length).sort((a,b)=>b.s.reduce((t,x)=>t+x.w,0)-a.s.reduce((t,x)=>t+x.w,0)).slice(0,3);
   const groundItems = (n.degree ? [n.company,n.school,n.city,n.where,...n.tags] : [n.school,n.city,...n.tags]).filter(Boolean);
   const ground = groundItems.map(v=> `<button class="w${sharedYou.some(s=>s.v===v)?' hit':''}" data-q="${esc(v)}">${esc(v)}</button>`).join(', ');
   const sub = n.degree===0 ? 'Where every path begins.' : esc([[n.title,n.company].filter(Boolean).join(' at '), n.city].filter(Boolean).join(', ')||'No details yet.');
@@ -67,11 +70,11 @@ export function renderPanel(n,path){
     ${reach?`<section><h3>Reach</h3><div class="reach">${reach}</div></section>`:''}
     ${tissue.length?`<section><h3>Not yet connected, but should be</h3>${tissue.map(({m,s},i)=>`<button class="sug" data-a="${n.id}" data-b="${m.id}"><span class="idx">${i+1}</span><span class="n">${esc(m.name)}</span><span class="why">${why(s)}</span></button>`).join('')}</section>`:''}
     ${n.degree?`<section><p class="note">Sources: ${n.sources.map(esc).join(', ')}.</p></section>`:''}`;
-  panelBody.querySelector('#editBtn').addEventListener('click',()=>startEdit(n));
+  panelBody.querySelector('#editBtn')!.addEventListener('click',()=>startEdit(n));
   const vb=panelBody.querySelector('#vcfBtn'); if (vb) vb.addEventListener('click',()=>showSave(n));
-  const nf=panelBody.querySelector('.addnote'); if (nf){
-    nf.addEventListener('submit',ev=>{ ev.preventDefault(); const t=nf.elements.t.value.trim(); if (!t) return; const k=nf.elements.k.value; addNote(n,k,t); renderPanel(n,path); const f2=panelBody.querySelector('.addnote'); f2.elements.k.value=k; f2.elements.t.focus(); });
-    panelBody.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{ deleteNote(n,+b.dataset.del); renderPanel(n,path); }));
+  const nf=panelBody.querySelector<HTMLFormElement>('.addnote'); if (nf){
+    nf.addEventListener('submit',ev=>{ ev.preventDefault(); const t=field(nf,'t').value.trim(); if (!t) return; const k=field(nf,'k').value; addNote(n,k,t); renderPanel(n,path); const f2=panelBody.querySelector<HTMLFormElement>('.addnote')!; field(f2,'k').value=k; field(f2,'t').focus(); });
+    panelBody.querySelectorAll<HTMLElement>('[data-del]').forEach(b=>b.addEventListener('click',()=>{ deleteNote(n,+b.dataset.del!); renderPanel(n,path); }));
   }
-  panelBody.querySelectorAll('.sug').forEach(b=>{ b.addEventListener('mouseenter',()=>setSug({a:byId.get(b.dataset.a),b:byId.get(b.dataset.b)},false)); b.addEventListener('mouseleave',()=>{ if(!b.classList.contains('on')) setSug(null,false); }); b.addEventListener('click',()=>{ const on=b.classList.toggle('on'); panelBody.querySelectorAll('.sug.on').forEach(e=>{ if(e!==b) e.classList.remove('on'); }); setSug(on?{a:byId.get(b.dataset.a),b:byId.get(b.dataset.b)}:null,false); }); });
+  panelBody.querySelectorAll<HTMLElement>('.sug').forEach(b=>{ const pair={a:byId.get(b.dataset.a!)!,b:byId.get(b.dataset.b!)!}; b.addEventListener('mouseenter',()=>setSug(pair,false)); b.addEventListener('mouseleave',()=>{ if(!b.classList.contains('on')) setSug(null,false); }); b.addEventListener('click',()=>{ const on=b.classList.toggle('on'); panelBody.querySelectorAll('.sug.on').forEach(e=>{ if(e!==b) e.classList.remove('on'); }); setSug(on?pair:null,false); }); });
 }

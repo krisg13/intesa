@@ -1,13 +1,14 @@
-// @ts-nocheck
+// Choosing a person: trace the path from you to them on the map and open their page.
 import { HOP, animate, draw } from '@/graph/draw';
 import { flyTo } from '@/graph/interact';
 import { YOU, bfs, linkBetween } from '@/model';
 import { view } from '@/state';
+import type { Pair, Person } from '@/types';
 import { hint, page, panel, scrimR, sheet, sugBody, syncEmpty } from '@/ui/dom';
 import { setFocus } from '@/ui/edit';
 import { renderPanel } from '@/ui/panel';
 
-export function select(n){
+export function select(n: Person | null){
   if (view.editing && view.editing!==n){ view.editing=null; view.draft=null; }
   if (document.body.classList.contains('focusing')) setFocus(false);
   view.selected = n; view.pathNodes=new Set(); view.pathLinks=new Set(); view.pathIdx=new Map(); view.pathSeq=[]; hint.classList.add('gone');
@@ -20,4 +21,5 @@ export function select(n){
   const k = Math.max(view.transform.k, 1.3); flyTo(n.x, n.y, k);
   animate(HOP*view.pathSeq.length+200);
 }
-export function setSug(s,clearSelect=true){ view.sugActive=s; if (s&&clearSelect){ view.selected=null; view.pathNodes=new Set(); view.pathLinks=new Set(); view.pathIdx=new Map(); view.pathSeq=[]; panel.hidden=true; scrimR.classList.remove('on'); } animate(40); }
+/** Light up a suggested pair on the map. */
+export function setSug(s: Pair | null, clearSelect=true){ view.sugActive=s; if (s&&clearSelect){ view.selected=null; view.pathNodes=new Set(); view.pathLinks=new Set(); view.pathIdx=new Map(); view.pathSeq=[]; panel.hidden=true; scrimR.classList.remove('on'); } animate(40); }

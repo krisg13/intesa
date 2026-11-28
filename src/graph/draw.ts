@@ -1,29 +1,31 @@
-// @ts-nocheck
+// Everything drawn on the canvas: ties, people, labels, the traced path, and the world map behind the Geography view.
 import { CITIES } from '@/data/cities';
 import { MAPH, MAPW, geoXY, landPath, latY, lngX } from '@/graph/geo';
 import { adj, links, nodes, radius } from '@/model';
 import { view } from '@/state';
+import type { Person } from '@/types';
 
 // ───────────────────────── rendering state ─────────────────────────
-export const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
+export const canvas = document.getElementById('c') as HTMLCanvasElement;
+const ctx = canvas.getContext('2d')!;
 let rafId=0, animUntil=0;
-export function animate(ms){ animUntil=Math.max(animUntil,performance.now()+ms); if(!rafId) rafId=requestAnimationFrame(frame); }
+/** Keep repainting for at least this many milliseconds. */
+export function animate(ms: number){ animUntil=Math.max(animUntil,performance.now()+ms); if(!rafId) rafId=requestAnimationFrame(frame); }
 function frame(){ rafId=0; draw(); if(!rafId && performance.now()<animUntil) rafId=requestAnimationFrame(frame); }
 export const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const HOP = reduced?0:380;
-const ease = t => t<=0?0:t>=1?1:1-Math.pow(1-t,3);
+const ease = (t: number) => t<=0?0:t>=1?1:1-Math.pow(1-t,3);
 const FONT = "et-book, Georgia, 'Times New Roman', serif";
-function readTokens(){ const cs=getComputedStyle(document.documentElement); const g=k=>cs.getPropertyValue(k).trim();
+function readTokens(){ const cs=getComputedStyle(document.documentElement); const g=(k: string)=>cs.getPropertyValue(k).trim();
   view.tokens={bg:g('--bg'),fg:g('--fg'),muted:g('--muted'),accent:g('--accent'),deg2:g('--deg2'),deg3:g('--deg3'),path:g('--path'),warm:g('--warm'),you:g('--you'),light:cs.colorScheme!=='dark'};
   themeBtn.textContent = view.tokens.light ? 'Dark' : 'Light'; }
-export const themeBtn = document.getElementById('theme');
+export const themeBtn = document.getElementById('theme') as HTMLElement;
 export function resize(){ view.DPR=Math.min(2,devicePixelRatio||1); view.W=canvas.clientWidth; view.H=canvas.clientHeight; canvas.width=view.W*view.DPR; canvas.height=view.H*view.DPR; draw(); }
-const color = n => n.degree===0?view.tokens.you:n.degree===1?view.tokens.accent:n.degree===2?view.tokens.deg2:view.tokens.deg3;
+const color = (n: Person) => n.degree===0?view.tokens.you:n.degree===1?view.tokens.accent:n.degree===2?view.tokens.deg2:view.tokens.deg3;
 // ───────────────────────── drawing ─────────────────────────
-function ctrl(a,b){ const sgn = a.id<b.id?1:-1; const dx=b.x-a.x, dy=b.y-a.y; return [(a.x+b.x)/2 - dy*.18*sgn, (a.y+b.y)/2 + dx*.18*sgn]; }
-function edgePt(a,b,t){ if (view.mode!=='map') return [a.x+(b.x-a.x)*t, a.y+(b.y-a.y)*t]; const [cx,cy]=ctrl(a,b); const u=1-t; return [u*u*a.x+2*u*t*cx+t*t*b.x, u*u*a.y+2*u*t*cy+t*t*b.y]; }
-function strokeEdge(a,b,t=1){ ctx.beginPath(); ctx.moveTo(a.x,a.y);
+function ctrl(a: Person, b: Person){ const sgn = a.id<b.id?1:-1; const dx=b.x-a.x, dy=b.y-a.y; return [(a.x+b.x)/2 - dy*.18*sgn, (a.y+b.y)/2 + dx*.18*sgn]; }
+function edgePt(a: Person, b: Person, t: number){ if (view.mode!=='map') return [a.x+(b.x-a.x)*t, a.y+(b.y-a.y)*t]; const [cx,cy]=ctrl(a,b); const u=1-t; return [u*u*a.x+2*u*t*cx+t*t*b.x, u*u*a.y+2*u*t*cy+t*t*b.y]; }
+function strokeEdge(a: Person, b: Person, t=1){ ctx.beginPath(); ctx.moveTo(a.x,a.y);
   if (view.mode!=='map'){ const [x,y]=edgePt(a,b,t); ctx.lineTo(x,y); }
   else if (t>=1){ const [cx,cy]=ctrl(a,b); ctx.quadraticCurveTo(cx,cy,b.x,b.y); }
   else { for (let i=1;i<=12;i++){ const [x,y]=edgePt(a,b,t*i/12); ctx.lineTo(x,y); } }
@@ -37,7 +39,7 @@ export function draw(){
   const k = view.transform.k; let more = false;
   for (const n of nodes){ n.life = reduced?1:ease((now-n.born)/900); if (n.life<1) more=true; const tg=(n===view.hover||n===view.selected)?1.28:1; n.hs += (tg-n.hs)*.22; if (Math.abs(tg-n.hs)>.004) more=true; }
   const P = view.pathSeq.length ? (HOP ? (now-view.pathT0)/HOP : 99) : 0; const reached = Math.floor(P);
-  const onPath = n => view.pathIdx.has(n) && view.pathIdx.get(n)<=reached;
+  const onPath = (n: Person) => view.pathIdx.has(n) && view.pathIdx.get(n)!<=reached;
 
   if (view.mode==='map') drawMap(k);
 
@@ -67,7 +69,7 @@ export function draw(){
     const geo = view.mode==='map'; const r = radius(n)*n.hs*(.3+.7*n.life)*(geo?.55:1); const c = color(n); const op = onPath(n);
     const sugLit = view.sugActive&&(n===view.sugActive.a||n===view.sugActive.b);
     let a = n.life*(geo && !(op||n===view.hover||sugLit) ? (n.degree<=1?.8:.5) : 1);
-    if (focus){ a *= (op||(view.selected&&adj.get(view.selected.id).has(n.id)&&reached>=view.pathSeq.length)||(view.matchSet&&!view.selected&&view.matchSet.has(n.id))||sugLit||n===view.hover) ? 1 : .14; }
+    if (focus){ a *= (op||(view.selected&&adj.get(view.selected.id)!.has(n.id)&&reached>=view.pathSeq.length)||(view.matchSet&&!view.selected&&view.matchSet.has(n.id))||sugLit||n===view.hover) ? 1 : .14; }
     ctx.globalAlpha=a;
     const lit = op||n===view.hover||sugLit;
     ctx.shadowBlur=0; ctx.fillStyle=c; ctx.strokeStyle=c; ctx.globalAlpha=a;
@@ -79,10 +81,10 @@ export function draw(){
   ctx.shadowBlur=0;
 
   ctx.textBaseline='middle'; ctx.textAlign='left';
-  const placed=[];
+  const placed: number[][]=[];
   for (const n of nodes){
     const lit = onPath(n)||n===view.hover||(view.sugActive&&(n===view.sugActive.a||n===view.sugActive.b));
-    const show = lit || n.degree===0 || (n.degree===1 && k>.8 && !focus) || (n.degree===2 && k>1.6 && !focus) || (view.matchSet&&view.matchSet.has(n.id)&&k>.5) || (view.selected&&adj.get(view.selected.id).has(n.id)&&k>.6&&reached>=view.pathSeq.length);
+    const show = lit || n.degree===0 || (n.degree===1 && k>.8 && !focus) || (n.degree===2 && k>1.6 && !focus) || (view.matchSet&&view.matchSet.has(n.id)&&k>.5) || (view.selected&&adj.get(view.selected.id)!.has(n.id)&&k>.6&&reached>=view.pathSeq.length);
     if (!show || n.life<.6) continue;
     const size = (n.degree===0?13.5:lit?14:12.5)/k; ctx.font = n.degree===0 ? `small-caps 400 ${size}px ${FONT}` : `italic 400 ${size}px ${FONT}`;
     const x=n.x+radius(n)*n.hs+7/k, y=n.y; const label = n.name; const wdt = ctx.measureText(label).width;
@@ -98,17 +100,17 @@ export function draw(){
   ctx.globalAlpha=1;
   if (more) animate(40);
 }
-function drawMap(k){
+function drawMap(k: number){
   ctx.save();
   ctx.beginPath(); ctx.rect(-MAPW/2,-MAPH/2,MAPW,MAPH); ctx.clip();
-  const ink = a => view.tokens.light?`rgba(17,17,17,${a})`:`rgba(221,221,221,${a})`;
+  const ink = (a: number) => view.tokens.light?`rgba(17,17,17,${a})`:`rgba(221,221,221,${a})`;
   if (landPath){ ctx.fillStyle = ink(.04); ctx.fill(landPath,'evenodd');
     ctx.strokeStyle = ink(.22); ctx.lineWidth=.7/k; ctx.lineJoin='round'; ctx.stroke(landPath); }
   ctx.strokeStyle = ink(.06); ctx.lineWidth=1/k;
   for (let lng=-150; lng<=150; lng+=30){ const x=lngX(lng); ctx.beginPath(); ctx.moveTo(x,-MAPH/2); ctx.lineTo(x,MAPH/2); ctx.stroke(); }
   for (let lat=-60; lat<=60; lat+=30){ const y=latY(lat); ctx.beginPath(); ctx.moveTo(-MAPW/2,y); ctx.lineTo(MAPW/2,y); ctx.stroke(); }
   ctx.textAlign='center'; ctx.textBaseline='top';
-  const counts = {}; nodes.forEach(n=>counts[n.city]=(counts[n.city]||0)+1);
+  const counts: Record<string, number> = {}; nodes.forEach(n=>counts[n.city]=(counts[n.city]||0)+1);
   for (const [name] of Object.entries(CITIES)){
     const g = geoXY({city:name}); const c = counts[name]||0; const rr = 18 + Math.sqrt(c)*9;
     ctx.strokeStyle = ink(.3); ctx.setLineDash([2/k,3/k]); ctx.beginPath(); ctx.arc(g.x,g.y,rr,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
@@ -117,7 +119,8 @@ function drawMap(k){
   }
   ctx.restore();
 }
-export function init_draw_1(){
+/** Read the theme's colours for the canvas, and follow theme and window changes. */
+export function initTheme(){
 readTokens();
 new MutationObserver(()=>{readTokens();draw();}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{readTokens();draw();});

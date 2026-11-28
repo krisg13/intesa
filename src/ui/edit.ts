@@ -1,4 +1,5 @@
-// @ts-nocheck
+// Adding, changing and removing people: the form, its working copy, and what a save does to the map.
+import type { ForceLink } from 'd3-force';
 import { CLOUD } from '@/config';
 import { CITIES } from '@/data/cities';
 import { cloud } from '@/data/cloud';
@@ -7,44 +8,48 @@ import { draw } from '@/graph/draw';
 import { placeGeo } from '@/graph/geo';
 import { sim } from '@/graph/sim';
 import { R } from '@/lib/random';
-import { PF, RING, YOU, adj, bfs, buildSuggestions, byId, links, lkey, nodes, personRecord, reason, rebuildIndex, sid, weighLinks } from '@/model';
+import { PF, RING, YOU, adj, bfs, buildSuggestions, byId, describeTies, links, lkey, nodes, personRecord, rebuildIndex, sid, tie, weighLinks } from '@/model';
 import { canListen } from '@/native';
 import { view } from '@/state';
-import { esc, hint, page, panel, panelBody, q, results, scrimR, sheet, sugPanel, syncEmpty } from '@/ui/dom';
+import type { Draft, Link, Note, Person } from '@/types';
+import { el, esc, field, hint, page, panel, panelBody, q, results, scrimR, sheet, sugPanel, syncEmpty } from '@/ui/dom';
 import { renderPanel } from '@/ui/panel';
 import { select, setSug } from '@/ui/select';
 import { renderSug } from '@/ui/suggest';
 import { applyUtterance, listen, stopListening } from '@/voice/voice';
 
-const ord = d => RING[d]||'';
+const ord = (d: number) => RING[d]||'';
+const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter(Boolean) as string[])].sort();
+/** Refill the form's autocomplete lists from what is on the map. */
 export function fillLists(){
-  const dl=(id,arr)=>{ document.getElementById(id).innerHTML=arr.map(v=>`<option value="${esc(v)}">`).join(''); };
-  dl('dlCity',Object.keys(CITIES)); dl('dlCompany',[...new Set(nodes.map(n=>n.company).filter(Boolean))].sort()); dl('dlSchool',[...new Set(nodes.map(n=>n.school).filter(Boolean))].sort());
-  dl('dlPeople',nodes.filter(n=>n!==view.editing).map(n=>n.name).sort()); dl('dlPlaces',[...new Set(nodes.map(n=>n.where).filter(Boolean))].sort());
+  const dl=(id: string, arr: string[])=>{ el(id).innerHTML=arr.map(v=>`<option value="${esc(v)}">`).join(''); };
+  dl('dlCity',Object.keys(CITIES)); dl('dlCompany',uniq(nodes.map(n=>n.company))); dl('dlSchool',uniq(nodes.map(n=>n.school)));
+  dl('dlPeople',nodes.filter(n=>n!==view.editing).map(n=>n.name).sort()); dl('dlPlaces',uniq(nodes.map(n=>n.where)));
 }
 export function updateStats(){
   const c=[0,0,0,0]; nodes.forEach(n=>c[n.degree]++);
-  document.getElementById('stats').innerHTML = `<b>${nodes.length-1}</b> people: <b>${c[1]}</b> you know, <b>${c[2]}</b> seen beside them, <b>${c[3]}</b> only mentioned. <b>${links.length}</b> ties.<br><em>${CLOUD?(cloud.on?'Your map, kept in sync.':'Loading your map…'):storeDirty()?'Sample data, with your edits.':'Sample data.'}</em>`;
-  document.querySelector('.wordmark small').textContent = `your network, ${nodes.length-1} people`;
+  el('stats').innerHTML = `<b>${nodes.length-1}</b> people: <b>${c[1]}</b> you know, <b>${c[2]}</b> seen beside them, <b>${c[3]}</b> only mentioned. <b>${links.length}</b> ties.<br><em>${CLOUD?(cloud.on?'Your map, kept in sync.':'Loading your map…'):storeDirty()?'Sample data, with your edits.':'Sample data.'}</em>`;
+  document.querySelector('.wordmark small')!.textContent = `your network, ${nodes.length-1} people`;
 }
+/** People or ties changed: recompute what depends on them and let the map resettle. */
 export function graphChanged(){
-  rebuildIndex(); links.forEach(l=>{ l.reason = reason(byId.get(sid(l.source)), byId.get(sid(l.target))); }); weighLinks(); buildSuggestions();
-  sim.nodes(nodes); sim.force('link').links(links); sim.alpha(.5).restart();
+  rebuildIndex(); describeTies(); weighLinks(); buildSuggestions();
+  sim.nodes(nodes); (sim.force('link') as ForceLink<Person, Link>).links(links); sim.alpha(.5).restart();
   updateStats(); fillLists(); if (!sugPanel.hidden) renderSug();
 }
-function recordLink(a,b,added){
-  const k=lkey(a,b); const drop=arr=>{ const i=arr.findIndex(([x,y])=>lkey(x,y)===k); if (i>=0) arr.splice(i,1); };
+function recordLink(a: string, b: string, added: boolean){
+  const k=lkey(a,b); const drop=(arr: [string, string][])=>{ const i=arr.findIndex(([x,y])=>lkey(x,y)===k); if (i>=0) arr.splice(i,1); };
   if (added){ drop(store.linksRemoved); if (!store.linksAdded.some(([x,y])=>lkey(x,y)===k)) store.linksAdded.push([a,b]); }
   else { drop(store.linksAdded); if (!store.linksRemoved.some(([x,y])=>lkey(x,y)===k)) store.linksRemoved.push([a,b]); }
   cloud.tie(a,b,added);
 }
-export function startEdit(n){
-  sheet('full'); view.editing=n; view.draft={ tags:[...n.tags], ring:n.ring||1, links:new Set(adj.get(n.id)||[]) }; PF.forEach(k=>view.draft[k]=n[k]||'');
+export function startEdit(n: Person){
+  sheet('full'); view.editing=n; const d={ tags:[...n.tags], ring:n.ring||1, links:new Set(adj.get(n.id)||[]) } as Draft; PF.forEach(k=>{ d[k]=n[k]||''; }); view.draft=d;
   fillLists(); renderEdit(n); const first=panelBody.querySelector('input'); if (first) first.focus();
 }
-export function renderEdit(n){
-  const d=view.draft, isYou=n===YOU;
-  const conns=[...d.links].map(id=>byId.get(id)).filter(Boolean).sort((a,b)=>a.degree-b.degree||a.name.localeCompare(b.name));
+export function renderEdit(n: Person){
+  const d=view.draft!, isYou=n===YOU;
+  const conns=[...d.links].map(id=>byId.get(id)).filter((p): p is Person=>!!p).sort((a,b)=>a.degree-b.degree||a.name.localeCompare(b.name));
   const dict = (n.isNew && view.dictate) ? `<div class="dictate"><p class="status${view.dictate.listening?' live':''}">${esc(view.dictate.status||'')}</p><textarea class="heard" rows="2" placeholder="Met Maya Chen last night at SXSW with Nadia Rao. She works at Notion and is interesting because she ran design systems at Figma." aria-label="What you said">${esc(view.dictate.text||'')}</textarea><div class="acts">${canListen?`<button type="button" class="act" id="againBtn">${view.dictate.listening?'Stop listening':'Listen again'}</button>`:''}<button type="button" class="act" id="parseBtn">Fill in from this</button></div></div>` : '';
   panelBody.innerHTML = `<form class="edit" autocomplete="off">${dict}
     ${isYou?`<h2>You</h2>`:`<input class="name" name="name" value="${esc(d.name)}" placeholder="Name" aria-label="Name" required>`}
@@ -73,40 +78,41 @@ export function renderEdit(n){
     ${d.note&&d.note.t?`<section><h3>Connective tissue</h3><p class="note">Will be saved as a ${esc(d.note.k.toLowerCase())} note: “${esc(d.note.t)}”</p></section>`:''}
     <div class="acts"><button type="submit" class="act save">Save</button><button type="button" class="act cancel">Cancel</button>${(isYou||n.isNew)?'':`<button type="button" class="act rm">Remove from map</button>`}</div>
   </form>`;
-  const f=panelBody.querySelector('form');
-  const read=()=>{ for (const k of PF){ const el=f.elements[k]; if (el) d[k]=el.value.trim(); } if (f.elements.ring) d.ring=+f.elements.ring.value||1; d.tags=f.elements.tags.value.split(',').map(s=>s.trim()).filter(Boolean); };
-  const heard=f.querySelector('.heard'); if (heard){
+  const f=panelBody.querySelector<HTMLFormElement>('form')!;
+  const read=()=>{ for (const k of PF){ const inp=field(f,k); if (inp) d[k]=inp.value.trim(); } if (field(f,'ring')) d.ring=+field(f,'ring').value||1; d.tags=field(f,'tags').value.split(',').map(s=>s.trim()).filter(Boolean); };
+  const heard=f.querySelector<HTMLTextAreaElement>('.heard'); if (heard){
     const grow=()=>{ heard.style.height='auto'; heard.style.height=(heard.scrollHeight+2)+'px'; }; grow();
-    heard.addEventListener('input',()=>{ view.dictate.text=heard.value; grow(); });
+    heard.addEventListener('input',()=>{ view.dictate!.text=heard.value; grow(); });
     heard.addEventListener('keydown',ev=>{ if (ev.key==='Enter' && !ev.shiftKey){ ev.preventDefault(); read(); applyUtterance(heard.value); } });
-    f.querySelector('#parseBtn').addEventListener('click',()=>{ read(); applyUtterance(heard.value); });
-    const ag=f.querySelector('#againBtn'); if (ag) ag.addEventListener('click',()=>{ read(); if (view.dictate.listening) stopListening(); else listen(); });
+    f.querySelector('#parseBtn')!.addEventListener('click',()=>{ read(); applyUtterance(heard.value); });
+    const ag=f.querySelector('#againBtn'); if (ag) ag.addEventListener('click',()=>{ read(); if (view.dictate!.listening) stopListening(); else listen(); });
   }
-  f.addEventListener('submit',ev=>{ ev.preventDefault(); read(); if (!isYou && !d.name) { f.elements.name.focus(); return; } commitEdit(n); });
-  f.querySelector('.cancel').addEventListener('click',cancelEdit);
+  f.addEventListener('submit',ev=>{ ev.preventDefault(); read(); if (!isYou && !d.name) { field(f,'name').focus(); return; } commitEdit(n); });
+  f.querySelector('.cancel')!.addEventListener('click',cancelEdit);
   const rm=f.querySelector('.rm'); if (rm) rm.addEventListener('click',()=>{ if (!rm.classList.contains('armed')){ rm.classList.add('armed'); rm.textContent='Click again to remove'; return; } removePerson(n); });
-  f.querySelectorAll('[data-unlink]').forEach(b=>b.addEventListener('click',()=>{ read(); d.links.delete(b.dataset.unlink); renderEdit(n); f.elements.link && panelBody.querySelector('[name=link]').focus(); }));
-  const li=f.elements.link;
-  const tryLink=()=>{ const v=li.value.trim().toLowerCase(); if (!v) return; const m=nodes.find(p=>p!==n&&p.name.toLowerCase()===v)||nodes.find(p=>p!==n&&p.name.toLowerCase().startsWith(v)); if (!m) return; read(); d.links.add(m.id); renderEdit(n); panelBody.querySelector('[name=link]').focus(); };
+  const linkBox=()=>panelBody.querySelector<HTMLInputElement>('[name=link]')!;
+  f.querySelectorAll<HTMLElement>('[data-unlink]').forEach(b=>b.addEventListener('click',()=>{ read(); d.links.delete(b.dataset.unlink!); renderEdit(n); field(f,'link') && linkBox().focus(); }));
+  const li=field(f,'link');
+  const tryLink=()=>{ const v=li.value.trim().toLowerCase(); if (!v) return; const m=nodes.find(p=>p!==n&&p.name.toLowerCase()===v)||nodes.find(p=>p!==n&&p.name.toLowerCase().startsWith(v)); if (!m) return; read(); d.links.add(m.id); renderEdit(n); linkBox().focus(); };
   li.addEventListener('keydown',ev=>{ if (ev.key==='Enter'){ ev.preventDefault(); tryLink(); } });
   li.addEventListener('change',tryLink);
 }
 export function cancelEdit(){ const n=view.editing; view.editing=null; view.draft=null; view.dictate=null; stopListening(); setFocus(false); if (!n) return; if (n.isNew) select(null); else renderPanel(n, bfs(YOU,n)||[n]); }
-function commitEdit(n){
-  const d=view.draft;
+function commitEdit(n: Person){
+  const d=view.draft!;
   if (n.isNew){ delete n.isNew; n.born=performance.now(); n.life=0; n.hs=1; n.x=YOU.x+(R()-.5)*90; n.y=YOU.y+(R()-.5)*90; nodes.push(n); store.added.push({id:n.id,name:d.name}); }
   PF.forEach(k=>{ if (!(k==='name'&&n===YOU)) n[k]=d[k]||''; }); n.tags=d.tags; if (n!==YOU) n.ring=d.ring||n.ring||1;
   store.people[n.id]=personRecord(n); if (n===YOU) cloud.saveProfile(); else cloud.savePerson(n);
   const a=store.added.find(x=>x&&x.id===n.id); if (a) a.name=n.name;
   if (n!==YOU){ if (n.ring===1) d.links.add('you'); else d.links.delete('you'); }
   const before=new Set(adj.get(n.id)||[]);
-  for (const id of d.links) if (!before.has(id)&&byId.has(id)){ links.push({source:n.id,target:id}); recordLink(n.id,id,true); }
+  for (const id of d.links) if (!before.has(id)&&byId.has(id)){ links.push(tie(n.id,id)); recordLink(n.id,id,true); }
   for (const id of before) if (!d.links.has(id)){ const i=links.findIndex(l=>lkey(sid(l.source),sid(l.target))===lkey(n.id,id)); if (i>=0) links.splice(i,1); recordLink(n.id,id,false); }
   placeGeo(n); view.editing=null; view.draft=null; view.dictate=null; stopListening(); setFocus(false); saveStore(); graphChanged();
   if (d.note && d.note.t) addNote(n,d.note.k,d.note.t);
   select(n);
 }
-function removePerson(n){
+function removePerson(n: Person){
   if (n===YOU) return;
   const i=nodes.indexOf(n); if (i>=0) nodes.splice(i,1);
   for (let j=links.length-1;j>=0;j--){ const l=links[j]; if (sid(l.source)===n.id||sid(l.target)===n.id) links.splice(j,1); }
@@ -115,27 +121,31 @@ function removePerson(n){
   view.editing=null; view.draft=null; view.hover=null; saveStore(); graphChanged(); select(null);
 }
 const newId = () => (CLOUD && crypto.randomUUID) ? crypto.randomUUID() : 'u'+Date.now().toString(36)+Math.floor(R()*1e4).toString(36);
-function blankPerson(f={}){ const p={ id:newId(), name:f.name||'', tags:[], degree:1, ring:1, sources:f.sources||['Added by you'], anchors:[], born:performance.now(), life:0, hs:1 }; PF.forEach(k=>{ if (!(k in p)) p[k]=''; }); p.city=YOU.city; p.personalEmail=f.email||''; p.phone=f.phone||''; return p; }
-export function addNote(n,k,t){ const d=new Date().toLocaleDateString('en',{month:'short',day:'numeric'}); const note={k,t,d}; const id=cloud.addNote(n.id,k,t); if (id) note.id=id; (store.notes[n.id]=store.notes[n.id]||[]).unshift(note); saveStore(); updateStats(); }
-export function deleteNote(n,i){ const a=store.notes[n.id]; if (!a) return; const [x]=a.splice(i,1); if (x&&x.id) cloud.deleteNote(x.id); if (!a.length) delete store.notes[n.id]; saveStore(); updateStats(); }
-export function createPerson(f){
+/** What is known about someone at the moment they are added. */
+export interface NewPerson { name?: string; email?: string; phone?: string; company?: string; title?: string; sources?: string[] }
+function blankPerson(f: NewPerson={}): Person { const p={ id:newId(), name:f.name||'', tags:[], degree:1, ring:1, sources:f.sources||['Added by you'], anchors:[], born:performance.now(), life:0, hs:1 } as unknown as Person; PF.forEach(k=>{ if (!(k in p)) p[k]=''; }); p.city=YOU.city; p.personalEmail=f.email||''; p.phone=f.phone||''; p.company=f.company||''; p.title=f.title||''; return p; }
+export function addNote(n: Person, k: string, t: string){ const d=new Date().toLocaleDateString('en',{month:'short',day:'numeric'}); const note: Note={k,t,d}; const id=cloud.addNote(n.id,k,t); if (id) note.id=id; (store.notes[n.id]=store.notes[n.id]||[]).unshift(note); saveStore(); updateStats(); }
+export function deleteNote(n: Person, i: number){ const a=store.notes[n.id]; if (!a) return; const [x]=a.splice(i,1); if (x&&x.id) cloud.deleteNote(x.id); if (!a.length) delete store.notes[n.id]; saveStore(); updateStats(); }
+/** Put a new person on the map, tied to you. */
+export function createPerson(f: NewPerson){
   const p=blankPerson(f); p.x=YOU.x+(R()-.5)*90; p.y=YOU.y+(R()-.5)*90; placeGeo(p);
-  nodes.push(p); links.push({source:'you',target:p.id}); store.added.push({id:p.id,name:p.name}); cloud.savePerson(p); recordLink('you',p.id,true);
-  if (p.personalEmail||p.phone) store.people[p.id]=personRecord(p);
+  nodes.push(p); links.push(tie('you',p.id)); store.added.push({id:p.id,name:p.name}); cloud.savePerson(p); recordLink('you',p.id,true);
+  if (p.personalEmail||p.phone||p.company||p.title) store.people[p.id]=personRecord(p);
   return p;
 }
-export function addPerson(name){
+export function addPerson(name: string){
   name=(name||'').trim(); if (!name) return;
   const p=createPerson({name}); saveStore(); graphChanged();
   results.hidden=true; q.value=''; view.matchSet=null; q.blur(); select(p); startEdit(p); setFocus(true);
 }
-export function setFocus(on){ document.body.classList.toggle('focusing',on); document.getElementById('scrimFull').classList.toggle('on',on); panel.classList.toggle('center',on); if (on) scrimR.classList.remove('on'); sheet(on?'full':(panel.hidden&&sugPanel.hidden?null:'peek')); }
+/** Focus mode: the form takes the whole screen and the map steps back. */
+export function setFocus(on: boolean){ document.body.classList.toggle('focusing',on); el('scrimFull').classList.toggle('on',on); panel.classList.toggle('center',on); if (on) scrimR.classList.remove('on'); sheet(on?'full':(panel.hidden&&sugPanel.hidden?null:'peek')); }
 export function startNew(){ setFocus(true);
   results.hidden=true; q.value=''; view.matchSet=null; setSug(null); view.selected=null; view.pathNodes=new Set(); view.pathLinks=new Set(); view.pathIdx=new Map(); view.pathSeq=[]; hint.classList.add('gone');
   const tmp=blankPerson(); tmp.isNew=true; view.editing=tmp;
-  view.draft={ tags:[], ring:1, links:new Set(['you']) }; PF.forEach(k=>view.draft[k]=''); view.draft.city=YOU.city;
+  const d={ tags:[], ring:1, links:new Set(['you']) } as unknown as Draft; PF.forEach(k=>{ d[k]=''; }); d.city=YOU.city; view.draft=d;
   fillLists(); panel.hidden=false; scrimR.classList.add('on'); syncEmpty(); page.scrollTop=0; renderEdit(tmp); const first=panelBody.querySelector('input'); if (first) first.focus(); draw();
 }
-export function init_edit_1(){
-document.getElementById('addNew').addEventListener('click',startNew);
+export function initEdit(){
+  el('addNew').addEventListener('click',startNew);
 }

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 
 // One build serves GitHub Pages (under /intesa/), the phone shells (from the app bundle) and local preview,

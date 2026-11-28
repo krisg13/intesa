@@ -35,6 +35,7 @@ export function initPointer(){
   canvas.addEventListener('pointerdown',ev=>{ downPt=[ev.clientX,ev.clientY]; });
   canvas.addEventListener('click',ev=>{ if (!downPt || Math.hypot(ev.clientX-downPt[0],ev.clientY-downPt[1])>=4) return;
     const city=cityAt(ev); if (city){ lookUp(city.name); return; }   // tapping a city lists who is there
+    if (view.mode==='map' && q.value) lookUp('');                    // tapping away from the cities puts the whole map back
     if (!findAt(ev)) { if (view.selected||view.sugActive) { select(null); setSug(null);} } });
   canvas.addEventListener('dblclick',ev=>{ if (view.mode==='map'){ const f=mapFit(); flyTo(f.x,f.y,f.k); } else if (!findAt(ev)) flyTo(0,0,fitK()); });
   canvas.addEventListener('pointermove',ev=>{ if (view.mode==='map'){ view.hover=null; canvas.classList.toggle('point',!!cityAt(ev)); return; }

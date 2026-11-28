@@ -28,15 +28,16 @@ export function cloudSheet(){
       <p class="note">Your map is kept in your own database, so it survives a new phone and agents you connect can read and write it. We email you a six-digit code; there is no password.</p>
       <label><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required value="${esc(email)}"></label>
       <p class="note" id="cloudMsg" hidden></p>
-      <div class="acts top"><button type="submit" class="act">Send code</button><button type="button" class="act" id="cloudCancel">Not now</button></div></form>`;
+      <div class="acts top"><button type="submit" class="act">Send code</button><button type="button" class="act" id="cloudHave">I have a code</button><button type="button" class="act" id="cloudCancel">Not now</button></div></form>`;
     const f=panelBody.querySelector<HTMLFormElement>('form')!, msg=f.querySelector<HTMLElement>('#cloudMsg')!; f.querySelector('input')!.focus();
     f.querySelector('#cloudCancel')!.addEventListener('click',close);
+    f.querySelector('#cloudHave')!.addEventListener('click',()=>{ email=field(f,'email').value.trim(); if (!email){ msg.hidden=false; msg.textContent='Type your email first.'; return; } step2(false); });
     f.addEventListener('submit',async ev=>{ ev.preventDefault(); email=field(f,'email').value.trim(); if (!email) return; msg.hidden=false; msg.textContent='Sending…';
-      const { error }=await cloud.sendCode(email); if (error){ msg.textContent=error.message; return; } step2(); });
+      const { error }=await cloud.sendCode(email); if (error){ msg.textContent=error.message; return; } step2(true); });
   };
-  const step2=()=>{
-    panelBody.innerHTML=`<form class="edit" autocomplete="off"><h2>Check your mail</h2>
-      <p class="note">We sent a code to <b>${esc(email)}</b>. Enter it here.</p>
+  const step2=(sent: boolean)=>{
+    panelBody.innerHTML=`<form class="edit" autocomplete="off"><h2>${sent?'Check your mail':'Your code'}</h2>
+      <p class="note">${sent?`We sent a code to <b>${esc(email)}</b>. Enter it here.`:`Enter the code for <b>${esc(email)}</b>.`}</p>
       <label><span>Code</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="8" placeholder="123456" required></label>
       <p class="note" id="cloudMsg" hidden></p>
       <div class="acts top"><button type="submit" class="act">Sign in</button><button type="button" class="act" id="cloudBack">Different email</button></div></form>`;

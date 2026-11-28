@@ -11,7 +11,8 @@
     "test": "vitest run",
     "check": "tsc --noEmit && vitest run",
     "types": "supabase gen types typescript > supabase/functions/_shared/database.types.ts",
-    "ios": "vite build && cap sync ios"
+    "ios": "vite build && cap sync ios",
+    "code": "node scripts/signin-code.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^8.6.3",

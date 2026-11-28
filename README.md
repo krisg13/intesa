@@ -65,7 +65,8 @@ commands that project's access token in `SUPABASE_ACCESS_TOKEN` rather than runn
 `db push` and `functions deploy` need `--remote`/a link and `--yes` when not run by hand.
 Sign-in mail: until a mail service is connected (`[auth.email.smtp]`), a free project sends Supabase's own mail, which carries a
 link and no code, goes only to the project's own members, and cannot be restyled, so `config push` fails on the two template
-sections (comment them out for the push). The page signs in from that link as well as from a code. Agents connect to `<project url>/functions/v1/mcp`;
+sections (comment them out for the push). The page signs in from that link as well as from a code.
+With no mail at all, the project's owner can make a code: `npm run code -- you@example.com`, then "I have a code" on the sign-in sheet. Agents connect to `<project url>/functions/v1/mcp`;
 the consent page is served at `<site url>/oauth/consent/`.
 
 Publishing the website

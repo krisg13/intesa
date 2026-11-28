@@ -16,6 +16,7 @@ import { hint, q, say } from '@/ui/dom';
 import { fillLists, initEdit, updateStats } from '@/ui/edit';
 import { initList } from '@/ui/list';
 import { initModes } from '@/ui/modes';
+import { initKeyboard } from '@/ui/keyboard';
 import { initNotes } from '@/ui/notes';
 import { inViewer } from '@/ui/save';
 import { initSearch } from '@/ui/search';
@@ -35,7 +36,7 @@ initSim();
 initPointer();
 
 // The controls.
-initSearch(); initModes(); initList(); initNotes(); initEdit(); initVoice(); initContacts();
+initSearch(); initModes(); initList(); initNotes(); initEdit(); initVoice(); initContacts(); initKeyboard();
 q.addEventListener('input',()=>say(''));
 
 // Installable: on its own https address the service worker keeps the shell for offline use. The phone app carries

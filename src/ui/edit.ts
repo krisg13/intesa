@@ -125,8 +125,9 @@ function removePerson(n: Person){
 }
 const newId = () => CLOUD ? uuid() : 'u'+Date.now().toString(36)+Math.floor(R()*1e4).toString(36);
 /** What is known about someone at the moment they are added. */
-export interface NewPerson { name?: string; email?: string; phone?: string; company?: string; title?: string; sources?: string[] }
-function blankPerson(f: NewPerson={}): Person { const p={ id:newId(), name:f.name||'', tags:[], degree:1, ring:1, sources:f.sources||['Added by you'], anchors:[], born:performance.now(), life:0, hs:1 } as unknown as Person; PF.forEach(k=>{ if (!(k in p)) p[k]=''; }); p.city=YOU.city; p.personalEmail=f.email||''; p.phone=f.phone||''; p.company=f.company||''; p.title=f.title||''; return p; }
+/** `city` left out means "where you are", the likeliest place for someone added by hand; an import passes what the card says, even if blank. */
+export interface NewPerson { name?: string; email?: string; phone?: string; company?: string; title?: string; city?: string; sources?: string[] }
+function blankPerson(f: NewPerson={}): Person { const p={ id:newId(), name:f.name||'', tags:[], degree:1, ring:1, sources:f.sources||['Added by you'], anchors:[], born:performance.now(), life:0, hs:1 } as unknown as Person; PF.forEach(k=>{ if (!(k in p)) p[k]=''; }); p.city=f.city!==undefined?f.city:YOU.city; p.personalEmail=f.email||''; p.phone=f.phone||''; p.company=f.company||''; p.title=f.title||''; return p; }
 /** Put a new person on the map, tied to you. */
 export function createPerson(f: NewPerson){
   const p=blankPerson(f); p.x=YOU.x+(R()-.5)*90; p.y=YOU.y+(R()-.5)*90; placeGeo(p);

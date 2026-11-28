@@ -22,7 +22,7 @@ public class ContactPickerPlugin: CAPPlugin, CAPBridgedPlugin, CNContactPickerDe
             self.pending = call
             let picker = CNContactPickerViewController()
             picker.delegate = self
-            picker.displayedPropertyKeys = [CNContactEmailAddressesKey, CNContactPhoneNumbersKey, CNContactOrganizationNameKey, CNContactJobTitleKey]
+            picker.displayedPropertyKeys = [CNContactEmailAddressesKey, CNContactPhoneNumbersKey, CNContactOrganizationNameKey, CNContactJobTitleKey, CNContactPostalAddressesKey]
             top.present(picker, animated: true)
         }
     }
@@ -38,6 +38,14 @@ public class ContactPickerPlugin: CAPPlugin, CAPBridgedPlugin, CNContactPickerDe
         pending = nil
     }
 
+    /// The town on the card: the home address if there is one, else the first address that names a city.
+    private static func city(_ c: CNContact) -> String {
+        guard c.isKeyAvailable(CNContactPostalAddressesKey) else { return "" }
+        let named = c.postalAddresses.filter { !$0.value.city.isEmpty }
+        let pick = named.first { $0.label == CNLabelHome } ?? named.first
+        return pick?.value.city ?? ""
+    }
+
     private static func item(_ c: CNContact) -> [String: String] {
         let name = CNContactFormatter.string(from: c, style: .fullName) ?? [c.givenName, c.familyName].filter { !$0.isEmpty }.joined(separator: " ")
         return [
@@ -45,7 +53,8 @@ public class ContactPickerPlugin: CAPPlugin, CAPBridgedPlugin, CNContactPickerDe
             "email": (c.emailAddresses.first?.value as String?) ?? "",
             "phone": c.phoneNumbers.first?.value.stringValue ?? "",
             "company": c.organizationName,
-            "title": c.jobTitle
+            "title": c.jobTitle,
+            "city": city(c)
         ]
     }
 }

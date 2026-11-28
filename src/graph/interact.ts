@@ -11,7 +11,14 @@ import { isPhone, q } from '@/ui/dom';
 import { select, setSug } from '@/ui/select';
 
 type AnyPointer = MouseEvent | PointerEvent | TouchEvent | D3DragEvent<HTMLCanvasElement, unknown, Person | undefined>;
-function toSim(ev: AnyPointer){ const [px,py]=d3.pointer(ev,canvas); return [(px-view.transform.x)/view.transform.k,(py-view.transform.y)/view.transform.k]; }
+/** Where on the canvas an event happened. A finger reports its place on the touch, not on the event, which d3.pointer does not read. */
+function at(ev: AnyPointer): [number, number] {
+  let e: unknown=ev; while (e && typeof e==='object' && 'sourceEvent' in e && e.sourceEvent) e=e.sourceEvent;
+  const te=e as TouchEvent, t=(te.changedTouches&&te.changedTouches[0])||(te.touches&&te.touches[0]);
+  if (t){ const r=canvas.getBoundingClientRect(); return [t.clientX-r.left-canvas.clientLeft, t.clientY-r.top-canvas.clientTop]; }
+  return d3.pointer(ev,canvas);
+}
+function toSim(ev: AnyPointer){ const [px,py]=at(ev); return [(px-view.transform.x)/view.transform.k,(py-view.transform.y)/view.transform.k]; }
 /** The person under the pointer. Geography shows cities, not people, so there it is nobody. */
 function findAt(ev: AnyPointer){ if (view.mode==='map') return undefined; const [x,y]=toSim(ev); return sim.find(x,y,16/view.transform.k); }
 function cityAt(ev: AnyPointer){ if (view.mode!=='map') return null; const [x,y]=toSim(ev); return spotAt(x,y,view.transform.k); }
@@ -36,7 +43,9 @@ export function initPointer(){
   canvas.addEventListener('click',ev=>{ if (!downPt || Math.hypot(ev.clientX-downPt[0],ev.clientY-downPt[1])>=4) return;
     const city=cityAt(ev); if (city){ lookUp(city.name); return; }   // tapping a city lists who is there
     if (view.mode==='map' && q.value) lookUp('');                    // tapping away from the cities puts the whole map back
-    if (!findAt(ev)) { if (view.selected||view.sugActive) { select(null); setSug(null);} } });
+    // A tap on someone opens them. Usually the drag gesture has already done it; this catches the taps it does not see.
+    const n=findAt(ev); if (n){ if (n!==view.selected) select(n); return; }
+    if (view.selected||view.sugActive) { select(null); setSug(null);} });
   canvas.addEventListener('dblclick',ev=>{ if (view.mode==='map'){ const f=mapFit(); flyTo(f.x,f.y,f.k); } else if (!findAt(ev)) flyTo(0,0,fitK()); });
   canvas.addEventListener('pointermove',ev=>{ if (view.mode==='map'){ view.hover=null; canvas.classList.toggle('point',!!cityAt(ev)); return; }
     const n=findAt(ev) ?? null; if (n!==view.hover){ view.hover=n; canvas.classList.toggle('point',!!n); animate(400); } });

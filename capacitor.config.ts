@@ -8,6 +8,10 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   backgroundColor: '#fffff8',
   ios: { contentInset: 'never' },
+  // While Intesa is one person's test build, the phone app opens the published website instead of the copy it carries,
+  // so a push to main reaches the phone without a cable. The speech and contact plugins work the same either way.
+  // Take `server` out before a TestFlight or App Store build: those should carry their own copy and work offline.
+  server: { url: 'https://krisg13.github.io/intesa/', errorPath: 'offline.html' },
 };
 
 export default config;

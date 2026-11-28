@@ -2,7 +2,7 @@
 // Each shell (iPhone today, Android next) implements the same two plugins, so the page never knows which is behind it.
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
-export interface PickedContact { name?: string; email?: string; phone?: string; company?: string; title?: string }
+export interface PickedContact { name?: string; email?: string; phone?: string; company?: string; title?: string; city?: string }
 
 export type SpeechEvent = 'status' | 'partial' | 'final' | 'error';
 export interface SpeechPlugin {

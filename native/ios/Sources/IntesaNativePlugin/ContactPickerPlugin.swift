@@ -74,15 +74,15 @@ public class ContactPickerPlugin: CAPPlugin, CAPBridgedPlugin, CNContactPickerDe
 
     private static func item(_ c: CNContact) -> [String: String] {
         let name = CNContactFormatter.string(from: c, style: .fullName) ?? [c.givenName, c.familyName].filter { !$0.isEmpty }.joined(separator: " ")
-        let `where` = address(c)
+        let place = address(c)
         return [
             "name": name,
             "email": (c.emailAddresses.first?.value as String?) ?? "",
             "phone": c.phoneNumbers.first?.value.stringValue ?? "",
             "company": c.organizationName,
             "title": c.jobTitle,
-            "city": where?.city ?? "",
-            "state": where?.state ?? ""
+            "city": place?.city ?? "",
+            "state": place?.state ?? ""
         ]
     }
 }

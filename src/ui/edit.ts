@@ -1,7 +1,7 @@
 // Adding, changing and removing people: the form, its working copy, and what a save does to the map.
 import type { ForceLink } from 'd3-force';
 import { CLOUD } from '@/config';
-import { CITIES } from '@/data/cities';
+import { cityOptions, schoolOptions, tidyCity } from '@/data/places';
 import { cloud } from '@/data/cloud';
 import { addNote, unlinkPerson } from '@/data/notes';
 import { saveStore, store, storeDirty } from '@/data/store';
@@ -26,8 +26,18 @@ const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter(Boolean) as s
 /** Refill the form's autocomplete lists from what is on the map. */
 export function fillLists(){
   const dl=(id: string, arr: string[])=>{ el(id).innerHTML=arr.map(v=>`<option value="${esc(v)}">`).join(''); };
-  dl('dlCity',Object.keys(CITIES)); dl('dlCompany',uniq(nodes.map(n=>n.company))); dl('dlSchool',uniq(nodes.map(n=>n.school)));
+  // Until something is typed, the cities and schools already on your map; then the full lists take over (suggestFor, below).
+  dl('dlCity',uniq(nodes.map(n=>n.city))); dl('dlCompany',uniq(nodes.map(n=>n.company))); dl('dlSchool',uniq(nodes.map(n=>n.school)));
   dl('dlPeople',nodes.filter(n=>n!==view.editing).map(n=>n.name).sort()); dl('dlPlaces',uniq(nodes.map(n=>n.where)));
+}
+/** As a city or school is typed, offer the closest matches: first the ones already on your map, then the full list. */
+function suggestFor(input: HTMLInputElement){
+  const id=input.getAttribute('list'); if (id!=='dlCity' && id!=='dlSchool') return;
+  const typed=input.value.trim().toLowerCase(); const city=id==='dlCity';
+  const mine=uniq(nodes.map(n=>city?n.city:n.school)).filter(v=>!typed || v.toLowerCase().includes(typed));
+  const more=typed ? (city?cityOptions(input.value):schoolOptions(input.value)) : [];
+  const seen=new Set<string>(); const all=[...mine.slice(0,4),...more].filter(v=>{ const k=v.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0,10);
+  el(id).innerHTML=all.map(v=>`<option value="${esc(v)}">`).join('');
 }
 export function updateStats(){
   const c=[0,0,0,0]; nodes.forEach(n=>c[n.degree]++);
@@ -104,7 +114,7 @@ export function cancelEdit(){ const n=view.editing; view.editing=null; view.draf
 function commitEdit(n: Person){
   const d=view.draft!;
   if (n.isNew){ delete n.isNew; n.born=performance.now(); n.life=0; n.hs=1; n.x=YOU.x+(R()-.5)*90; n.y=YOU.y+(R()-.5)*90; nodes.push(n); store.added.push({id:n.id,name:d.name}); }
-  PF.forEach(k=>{ if (!(k==='name'&&n===YOU)) n[k]=d[k]||''; }); n.tags=d.tags; if (n!==YOU) n.ring=d.ring||n.ring||1;
+  PF.forEach(k=>{ if (!(k==='name'&&n===YOU)) n[k]=d[k]||''; }); n.city=tidyCity(n.city); n.tags=d.tags; if (n!==YOU) n.ring=d.ring||n.ring||1;
   store.people[n.id]=personRecord(n); if (n===YOU) cloud.saveProfile(); else cloud.savePerson(n);
   const a=store.added.find(x=>x&&x.id===n.id); if (a) a.name=n.name;
   if (n!==YOU){ if (n.ring===1) d.links.add('you'); else d.links.delete('you'); }
@@ -149,5 +159,7 @@ export function startNew(){ setFocus(true);
   fillLists(); panel.hidden=false; scrimR.classList.add('on'); syncEmpty(); page.scrollTop=0; renderEdit(tmp); const first=panelBody.querySelector('input'); if (first) first.focus(); draw();
 }
 export function initEdit(){
+  document.addEventListener('input',ev=>{ if (ev.target instanceof HTMLInputElement) suggestFor(ev.target); });
+  document.addEventListener('focusin',ev=>{ if (ev.target instanceof HTMLInputElement) suggestFor(ev.target); });
   el('addNew').addEventListener('click',startNew);
 }

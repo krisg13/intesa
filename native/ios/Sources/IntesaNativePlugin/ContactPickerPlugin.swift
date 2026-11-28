@@ -38,23 +38,24 @@ public class ContactPickerPlugin: CAPPlugin, CAPBridgedPlugin, CNContactPickerDe
         pending = nil
     }
 
-    /// The town on the card: the home address if there is one, else the first address that names a city.
-    private static func city(_ c: CNContact) -> String {
-        guard c.isKeyAvailable(CNContactPostalAddressesKey) else { return "" }
+    /// The address to take the town from: home if there is one, else the first that names a city.
+    private static func address(_ c: CNContact) -> CNPostalAddress? {
+        guard c.isKeyAvailable(CNContactPostalAddressesKey) else { return nil }
         let named = c.postalAddresses.filter { !$0.value.city.isEmpty }
-        let pick = named.first { $0.label == CNLabelHome } ?? named.first
-        return pick?.value.city ?? ""
+        return (named.first { $0.label == CNLabelHome } ?? named.first)?.value
     }
 
     private static func item(_ c: CNContact) -> [String: String] {
         let name = CNContactFormatter.string(from: c, style: .fullName) ?? [c.givenName, c.familyName].filter { !$0.isEmpty }.joined(separator: " ")
+        let `where` = address(c)
         return [
             "name": name,
             "email": (c.emailAddresses.first?.value as String?) ?? "",
             "phone": c.phoneNumbers.first?.value.stringValue ?? "",
             "company": c.organizationName,
             "title": c.jobTitle,
-            "city": city(c)
+            "city": where?.city ?? "",
+            "state": where?.state ?? ""
         ]
     }
 }

@@ -1,4 +1,5 @@
 // Bringing people in from the phone's contacts. The app only ever sees the people you pick.
+import { tidyCity } from '@/data/places';
 import { saveStore } from '@/data/store';
 import { nodes } from '@/model';
 import { ContactPicker, browserContacts, canPickContacts, type PickedContact } from '@/native';
@@ -20,7 +21,7 @@ export function addContacts(items: PickedContact[]){
   let last: Person | null=null, added=0;
   for (const c of items){ const name=(c.name||'').trim(); if (!name) continue;
     const existing=nodes.find(p=>p.name.toLowerCase()===name.toLowerCase()); if (existing){ last=existing; continue; }
-    last=createPerson({ name, email:c.email||'', phone:c.phone||'', company:c.company||'', title:c.title||'', city:c.city||'', sources:['Phone contacts'] }); added++; }
+    last=createPerson({ name, email:c.email||'', phone:c.phone||'', company:c.company||'', title:c.title||'', city:tidyCity([c.city,c.state].filter(Boolean).join(', ')), sources:['Phone contacts'] }); added++; }
   if (added){ saveStore(); graphChanged(); }
   if (last) select(last);
   say(items.length ? (added ? `${added} added from your contacts.` : 'Everyone you picked is already on the map.') : '');

@@ -1,6 +1,6 @@
 // Everything drawn on the canvas: ties, people, labels, the traced path, and the world map behind the Geography view.
-import { CITIES } from '@/data/cities';
-import { MAPH, MAPW, geoXY, landPath } from '@/graph/geo';
+import { located, type Place } from '@/data/places';
+import { MAPH, MAPW, landPath, placeXY } from '@/graph/geo';
 import { YOU, adj, links, nodes, radius } from '@/model';
 import { view } from '@/state';
 import type { Person } from '@/types';
@@ -107,7 +107,7 @@ export function draw(){
 }
 /** Where to look so that every city with one of your people in it is in view: a centre and a zoom. The whole world if there is nobody yet. */
 export function mapFit(): { x: number; y: number; k: number } {
-  const pts = [...new Set(nodes.filter(n=>n!==YOU && CITIES[n.city]).map(n=>n.city))].map(c=>geoXY({city:c}));
+  const pts = nodes.filter(n=>n!==YOU).map(n=>located(n.city)).filter((p): p is Place=>!!p).map(placeXY);
   const world = { x:0, y:0, k:Math.min(1,(view.W-40)/MAPW,(view.H-200)/MAPH) };
   if (!pts.length) return world;
   const x0=Math.min(...pts.map(p=>p.x)), x1=Math.max(...pts.map(p=>p.x)), y0=Math.min(...pts.map(p=>p.y)), y1=Math.max(...pts.map(p=>p.y));
@@ -116,7 +116,7 @@ export function mapFit(): { x: number; y: number; k: number } {
   return { x:(x0+x1)/2, y:(y0+y1)/2, k:Math.max(world.k,k) };
 }
 /** A city on the Geography view: where it is, how big its spot is drawn, and how many of your people are there. */
-export interface Spot { name: string; x: number; y: number; r: number; count: number }
+export interface Spot { key: string; name: string; x: number; y: number; r: number; count: number }
 let spots: Spot[] = [];
 /** The city spot under a point in map coordinates, if any. Small spots get a finger-sized target. */
 export function spotAt(x: number, y: number, k: number): Spot | null {
@@ -132,13 +132,16 @@ function drawMap(k: number){
     ctx.strokeStyle = ink(.2); ctx.lineWidth=.7/k; ctx.lineJoin='round'; ctx.stroke(landPath); }
 
   // How many of your people are in each city, and how many of those the current search has lit.
-  const count = new Map<string, number>(), lit = new Map<string, number>();
-  for (const n of nodes){ if (n===YOU || !CITIES[n.city]) continue; count.set(n.city,(count.get(n.city)||0)+1); if (view.matchSet && view.matchSet.has(n.id)) lit.set(n.city,(lit.get(n.city)||0)+1); }
+  // People are grouped by the place their city means, so "Austin" and "Austin, TX" are one spot.
+  const count = new Map<string, { p: Place; c: number }>(), lit = new Map<string, number>();
+  for (const n of nodes){ if (n===YOU) continue; const p=located(n.city); if (!p) continue;
+    const e=count.get(p.key); if (e) e.c++; else count.set(p.key,{ p, c:1 });
+    if (view.matchSet && view.matchSet.has(n.id)) lit.set(p.key,(lit.get(p.key)||0)+1); }
   // Spots keep a readable size on screen at any zoom: small from far out, so neighbouring cities stay apart, larger as you move in.
   const grow = (.55+.65*Math.min(2,k))/k;
-  spots = [...count].map(([name,c])=>{ const g=geoXY({city:name}); return { name, x:g.x, y:g.y, r:(5+2.4*Math.sqrt(c))*grow, count:c }; }).sort((a,b)=>b.count-a.count);
-  const chosen = view.selected && view.selected!==YOU ? view.selected.city : null;
-  const dim = (s: Spot) => view.matchSet ? (lit.has(s.name)?1:.14) : chosen ? (s.name===chosen?1:.3) : 1;
+  spots = [...count.values()].map(({p,c})=>{ const g=placeXY(p); return { key:p.key, name:p.name, x:g.x, y:g.y, r:(5+2.4*Math.sqrt(c))*grow, count:c }; }).sort((a,b)=>b.count-a.count);
+  const chosen = view.selected && view.selected!==YOU ? (located(view.selected.city)?.key ?? null) : null;
+  const dim = (s: Spot) => view.matchSet ? (lit.has(s.key)?1:.14) : chosen ? (s.key===chosen?1:.3) : 1;
 
   ctx.fillStyle = view.tokens.geo;
   for (const s of spots){ const a=dim(s);
@@ -146,8 +149,8 @@ function drawMap(k: number){
     ctx.globalAlpha=.88*a; ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill(); }
   // Your own city wears the ring you wear on the other view; the city of whoever is open gets a heavier one.
   ctx.strokeStyle = view.tokens.fg; ctx.globalAlpha=1;
-  const home = spots.find(s=>s.name===YOU.city); if (home && !chosen && dim(home)===1){ ctx.lineWidth=1/k; ctx.beginPath(); ctx.arc(home.x,home.y,home.r+3.5/k,0,Math.PI*2); ctx.stroke(); }
-  const open = chosen && spots.find(s=>s.name===chosen); if (open){ ctx.lineWidth=1.4/k; ctx.beginPath(); ctx.arc(open.x,open.y,open.r+4/k,0,Math.PI*2); ctx.stroke(); }
+  const homeKey = located(YOU.city)?.key; const home = spots.find(s=>s.key===homeKey); if (home && !chosen && dim(home)===1){ ctx.lineWidth=1/k; ctx.beginPath(); ctx.arc(home.x,home.y,home.r+3.5/k,0,Math.PI*2); ctx.stroke(); }
+  const open = chosen && spots.find(s=>s.key===chosen); if (open){ ctx.lineWidth=1.4/k; ctx.beginPath(); ctx.arc(open.x,open.y,open.r+4/k,0,Math.PI*2); ctx.stroke(); }
 
   ctx.restore();   // names may run past the edge of the map
 
@@ -160,7 +163,7 @@ function drawMap(k: number){
     if (a<1 || placed.some(p=>rect[0]<p[0]+p[2]&&rect[0]+rect[2]>p[0]&&rect[1]<p[1]+p[3]&&rect[1]+rect[3]>p[1])) continue;
     placed.push(rect);
     ctx.globalAlpha=.95; ctx.fillStyle=view.tokens.fg; ctx.fillText(s.name, s.x, top);
-    const m=lit.get(s.name); const tally = view.matchSet ? `${m} of ${s.count}` : s.count===1 ? '1 person' : `${s.count} people`;
+    const m=lit.get(s.key)||0; const tally = view.matchSet ? `${m} of ${s.count}` : s.count===1 ? '1 person' : `${s.count} people`;
     ctx.font=`italic 400 ${10.5/k}px ${FONT}`; ctx.fillStyle=view.tokens.muted; ctx.fillText(tally, s.x, top+size*1.15);
   }
   ctx.restore();

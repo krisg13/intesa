@@ -5,9 +5,10 @@ import { cloud } from '@/data/cloud';
 import { addSampleThreads, buildSample } from '@/data/sample';
 import { restoreLocalEdits } from '@/data/store';
 import { animate, canvas, initTheme, resize } from '@/graph/draw';
-import { buildLand, placeGeo } from '@/graph/geo';
+import { loadPlaces } from '@/data/places';
+import { buildLand, geoXY, placeGeo } from '@/graph/geo';
 import { fitK, initPointer, zoom } from '@/graph/interact';
-import { initSim } from '@/graph/sim';
+import { initSim, sim } from '@/graph/sim';
 import { describeTies, nodes, rebuildIndex, stampBirth, weighLinks } from '@/model';
 import { isNative } from '@/native';
 import { view } from '@/state';
@@ -46,6 +47,10 @@ if ('serviceWorker' in navigator && !isNative && !inViewer() && /^https?:$/.test
 updateStats();
 fillLists();
 cloud.start();
+// The full list of places arrives after the first drawing; anyone whose city it can now find moves to where they belong.
+setTimeout(()=>{ loadPlaces().then(ok=>{ if (!ok) return;
+  let moved=false; for (const n of nodes){ const at=geoXY(n); if (Math.hypot((n.gx??at.x)-at.x,(n.gy??at.y)-at.y)>40 || n.gx===undefined){ placeGeo(n); moved=true; } }
+  if (view.mode==='map' && moved) sim.alpha(.6).restart(); else animate(0); }); },400);
 resize();
 view.transform=d3.zoomIdentity.translate(view.W/2,view.H/2).scale(fitK());
 d3.select(canvas).call(zoom.transform,view.transform);

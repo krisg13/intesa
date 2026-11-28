@@ -133,16 +133,18 @@ function removePerson(n: Person){
   delete store.people[n.id]; unlinkPerson(n.id); store.linksAdded=store.linksAdded.filter(([a,b])=>a!==n.id&&b!==n.id); store.linksRemoved=store.linksRemoved.filter(([a,b])=>a!==n.id&&b!==n.id); cloud.removePerson(n.id);
   view.editing=null; view.draft=null; view.hover=null; saveStore(); graphChanged(); select(null);
 }
-const newId = () => CLOUD ? uuid() : 'u'+Date.now().toString(36)+Math.floor(R()*1e4).toString(36);
+// Random enough that a thousand people brought in within one instant never share an id.
+const newId = () => CLOUD ? uuid() : 'u'+uuid().replace(/-/g,'').slice(0,16);
 /** What is known about someone at the moment they are added. */
 /** `city` left out means "where you are", the likeliest place for someone added by hand; an import passes what the card says, even if blank. */
-export interface NewPerson { name?: string; email?: string; phone?: string; company?: string; title?: string; city?: string; sources?: string[] }
-function blankPerson(f: NewPerson={}): Person { const p={ id:newId(), name:f.name||'', tags:[], degree:1, ring:1, sources:f.sources||['Added by you'], anchors:[], born:performance.now(), life:0, hs:1 } as unknown as Person; PF.forEach(k=>{ if (!(k in p)) p[k]=''; }); p.city=f.city!==undefined?f.city:YOU.city; p.personalEmail=f.email||''; p.phone=f.phone||''; p.company=f.company||''; p.title=f.title||''; return p; }
-/** Put a new person on the map, tied to you. */
-export function createPerson(f: NewPerson){
+export interface NewPerson { name?: string; email?: string; phone?: string; company?: string; title?: string; city?: string; linkedin?: string; sources?: string[] }
+function blankPerson(f: NewPerson={}): Person { const p={ id:newId(), name:f.name||'', tags:[], degree:1, ring:1, sources:f.sources||['Added by you'], anchors:[], born:performance.now(), life:0, hs:1 } as unknown as Person; PF.forEach(k=>{ if (!(k in p)) p[k]=''; }); p.city=f.city!==undefined?f.city:YOU.city; p.personalEmail=f.email||''; p.phone=f.phone||''; p.company=f.company||''; p.title=f.title||''; p.linkedin=f.linkedin||''; return p; }
+/** Put a new person on the map, tied to you. `bulk` leaves the saving to the caller, who writes everyone at once (cloud.savePeople). */
+export function createPerson(f: NewPerson, bulk=false){
   const p=blankPerson(f); p.x=YOU.x+(R()-.5)*90; p.y=YOU.y+(R()-.5)*90; placeGeo(p);
-  nodes.push(p); links.push(tie('you',p.id)); store.added.push({id:p.id,name:p.name}); cloud.savePerson(p); recordLink('you',p.id,true);
-  if (p.personalEmail||p.phone||p.company||p.title) store.people[p.id]=personRecord(p);
+  nodes.push(p); links.push(tie('you',p.id)); store.added.push({id:p.id,name:p.name});
+  if (bulk) store.linksAdded.push(['you',p.id]); else { cloud.savePerson(p); recordLink('you',p.id,true); }
+  if (p.personalEmail||p.phone||p.company||p.title||p.linkedin||f.city!==undefined) store.people[p.id]=personRecord(p);
   return p;
 }
 export function addPerson(name: string){

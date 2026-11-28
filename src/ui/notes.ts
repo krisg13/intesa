@@ -1,13 +1,13 @@
 // The Notes page: a list of what you have written, newest first, and a plain page to write on.
-// A note saves itself when you leave it. Its first line is its title. You can type or speak, and link the people it is about.
+// Save keeps a note and goes back to the list; leaving any other way keeps it too. Its first line is its title.
+// You can type or speak. Typing @ and a few letters of a name links that person to the note.
 import { addNote, allNotes, noteById, removeNote, updateNote } from '@/data/notes';
-import { mentioned, noteSnippet, noteTitle, whenLabel } from '@/lib/notes';
+import { atMatches, atToken, mentioned, noteSnippet, noteTitle, whenLabel } from '@/lib/notes';
 import { YOU, byId, nodes } from '@/model';
 import { canListen } from '@/native';
 import { view } from '@/state';
 import { cloud } from '@/data/cloud';
-import { esc, field, notesBody, notesPanel, page } from '@/ui/dom';
-import { fillLists } from '@/ui/edit';
+import { esc, notesBody, notesPanel, page } from '@/ui/dom';
 import { select } from '@/ui/select';
 import { startHearing, stopHearing, type Hearing } from '@/voice/listen';
 
@@ -64,20 +64,22 @@ function byline(){ const o=open!; const n=o.id?noteById(o.id):null; if (!n) retu
 
 function renderPad(){
   const o=open!; const linked=o.people.map(id=>byId.get(id)).filter(p=>!!p).map(p=>p!);
-  fillLists();
   notesBody.innerHTML = `<form class="edit notepad" autocomplete="off">
-    <div class="acts top"><button type="button" class="act" id="noteBack">All notes</button>${canListen?`<button type="button" class="act" id="noteListen">Speak</button>`:''}${o.id?`<button type="button" class="act rm" id="noteDel">Delete</button>`:''}</div>
+    <div class="acts top"><button type="button" class="act save" id="noteBack">Save</button>${canListen?`<button type="button" class="act" id="noteListen">Speak</button>`:''}${o.id?`<button type="button" class="act rm" id="noteDel">Delete</button>`:''}</div>
     <p class="note status" id="noteStatus">${esc(byline())}</p>
-    <textarea name="body" rows="5" placeholder="What did you talk about?" aria-label="Note">${esc(o.body)}</textarea>
+    <textarea name="body" rows="5" placeholder="What did you talk about? Type @ to link someone." aria-label="Note">${esc(o.body)}</textarea>
+    <p class="note hints at" id="noteAt" hidden></p>
     <section><h3>People</h3>
-      ${linked.map(p=>`<div class="conn"><button type="button" class="who" data-open="${esc(p.id)}">${esc(p.name)}</button><button type="button" class="x" data-unlink="${esc(p.id)}" aria-label="Unlink ${esc(p.name)}">×</button></div>`).join('')||`<p class="note">Nobody linked yet.</p>`}
+      ${linked.map(p=>`<div class="conn"><button type="button" class="who" data-open="${esc(p.id)}">${esc(p.name)}</button><button type="button" class="x" data-unlink="${esc(p.id)}" aria-label="Unlink ${esc(p.name)}">×</button></div>`).join('')||`<p class="note">Nobody linked yet. Type @ and a name in the note.</p>`}
       <p class="note hints" id="noteHints" hidden></p>
-      <label style="margin-top:12px"><span>Link</span><input name="link" list="dlPeople" placeholder="Type a name, press return"></label>
     </section>
   </form>`;
   const f=notesBody.querySelector<HTMLFormElement>('form')!, t=pad()!; grow(t); hints();
   f.addEventListener('submit',ev=>ev.preventDefault());
-  t.addEventListener('input',()=>{ o.body=t.value; o.dirty=true; grow(t); hints(); });
+  t.addEventListener('input',()=>{ o.body=t.value; o.dirty=true; grow(t); hints(); at(); });
+  t.addEventListener('keyup',ev=>{ if (/^Arrow|^Home$|^End$/.test(ev.key)) at(); }); t.addEventListener('click',at);
+  // return or tab takes the first name offered, so a name can be linked without leaving the keyboard
+  t.addEventListener('keydown',ev=>{ if (ev.key!=='Enter' && ev.key!=='Tab') return; const b=notesBody.querySelector<HTMLElement>('#noteAt:not([hidden]) [data-at]'); if (b){ ev.preventDefault(); b.click(); } });
   f.querySelector('#noteBack')!.addEventListener('click',()=>{ closeNote(); renderNoteList(); page.scrollTop=0; });
   const del=f.querySelector('#noteDel'); if (del) del.addEventListener('click',()=>{ if (!del.classList.contains('armed')){ del.classList.add('armed'); del.textContent='Tap again to delete'; return; }
     if (listening){ stopHearing(); listening=false; } if (o.id) removeNote(o.id); open=null; view.writing=false; renderNoteList(); page.scrollTop=0; });
@@ -85,10 +87,20 @@ function renderPad(){
   f.querySelectorAll<HTMLElement>('[data-unlink]').forEach(b=>b.addEventListener('click',()=>{ o.people=o.people.filter(p=>p!==b.dataset.unlink); o.dirty=true; renderPad(); }));
   // a linked name opens that person; the note is saved first and is here again when their page closes
   f.querySelectorAll<HTMLElement>('[data-open]').forEach(b=>b.addEventListener('click',()=>{ const p=byId.get(b.dataset.open!); if (!p) return; put(); select(p); }));
-  const li=field(f,'link');
-  const tryLink=()=>{ const v=li.value.trim().toLowerCase(); if (!v) return; const m=nodes.find(p=>p!==YOU&&p.name.toLowerCase()===v)||nodes.find(p=>p!==YOU&&p.name.toLowerCase().startsWith(v)); if (!m) return; link(m.id); field(notesBody.querySelector<HTMLFormElement>('form')!,'link').focus(); };
-  li.addEventListener('keydown',ev=>{ if (ev.key==='Enter'){ ev.preventDefault(); tryLink(); } });
-  li.addEventListener('change',tryLink);
+}
+/** While a name is being typed after an @, offer who it could be. Choosing one writes the name out and links the person. */
+function at(){
+  const o=open, t=pad(), box=notesBody.querySelector<HTMLElement>('#noteAt'); if (!o||!t||!box) return;
+  const tok=t.selectionStart===t.selectionEnd ? atToken(t.value,t.selectionStart) : null;
+  const who=tok ? atMatches(tok.typed, nodes.filter(p=>p!==YOU)) : [];
+  const show=!!tok && (who.length>0 || !tok.typed.includes(' '));   // once it runs past a word with nobody to offer, it was not a name
+  box.hidden=!show; if (!tok||!show){ box.innerHTML=''; return; }
+  box.innerHTML=who.length ? who.map(p=>`<button type="button" data-at="${esc(p.id)}">${esc(p.name)}</button>`).join('') : `Nobody on your map starts with “${esc(tok.typed.trim())}”.`;
+  box.querySelectorAll<HTMLElement>('[data-at]').forEach(b=>{
+    b.addEventListener('pointerdown',ev=>ev.preventDefault());   // keep the keyboard up and the cursor where it is
+    b.addEventListener('click',()=>{ const p=byId.get(b.dataset.at!); if (!p) return; const end=t.selectionStart, tail=t.value.slice(end);
+      o.body=t.value.slice(0,tok!.from)+p.name+(/^\s/.test(tail)?'':' ')+tail; o.dirty=true; const caret=tok!.from+p.name.length+1;
+      if (!o.people.includes(p.id)) o.people.push(p.id); renderPad(); const n=pad(); if (n){ n.focus(); n.setSelectionRange(caret,caret); } }); });
 }
 function link(id: string){ const o=open; if (!o||o.people.includes(id)) return; o.people.push(id); o.dirty=true; renderPad(); }
 /** People the note names in full who are not linked yet, offered one tap away. */

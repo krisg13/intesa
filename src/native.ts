@@ -1,8 +1,8 @@
-// The two things a phone shell does that a browser cannot do well: listen, and open the system contact picker.
+// The two things a phone shell does that a browser cannot do well: listen, and read the phone's contacts.
 // Each shell (iPhone today, Android next) implements the same two plugins, so the page never knows which is behind it.
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
-export interface PickedContact { name?: string; email?: string; phone?: string; company?: string; title?: string; city?: string; state?: string }
+export interface PickedContact { name?: string; email?: string; phone?: string; company?: string; title?: string; city?: string; state?: string; linkedin?: string }
 
 export type SpeechEvent = 'status' | 'partial' | 'final' | 'error';
 export interface SpeechPlugin {
@@ -15,6 +15,8 @@ export interface SpeechPlugin {
 export interface ContactPickerPlugin {
   /** Show the system picker. Resolves with the people chosen, or an empty list if it was dismissed. */
   pick(): Promise<{ items: PickedContact[] }>;
+  /** Every person in the phone's contacts, after asking permission once. `denied` is true if the answer was no. Company cards are left out. */
+  all(): Promise<{ items: PickedContact[]; denied?: boolean }>;
 }
 
 export const isNative = Capacitor.isNativePlatform();

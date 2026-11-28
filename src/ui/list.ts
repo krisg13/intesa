@@ -6,7 +6,7 @@ import { esc, listBody, listPanel, page, panel, sheet } from '@/ui/dom';
 import { select } from '@/ui/select';
 
 /** The heading a name files under: its first letter without accents, or # for anything else. */
-const initial = (name: string) => { const c=name.trim().charAt(0).normalize('NFD').charAt(0).toUpperCase(); return /[A-Z]/.test(c) ? c : '#'; };
+export const initial = (name: string) => { const c=name.trim().charAt(0).normalize('NFD').charAt(0).toUpperCase(); return /[A-Z]/.test(c) ? c : '#'; };
 
 export function renderList(){
   const people = nodes.filter(n=>n!==YOU).sort((a,b)=>a.name.localeCompare(b.name));

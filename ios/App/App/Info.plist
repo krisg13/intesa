@@ -57,6 +57,8 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>NSContactsUsageDescription</key>
+	<string>Intesa reads your contacts only when you choose to bring them all in, so you do not have to tick people one by one.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Intesa listens when you tap Speak, so you can describe someone you just met.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

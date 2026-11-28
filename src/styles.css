@@ -69,7 +69,7 @@ body[data-sheet="full"] .home{top:calc(10px + env(safe-area-inset-top,0px))}
 .search input::-webkit-search-cancel-button{-webkit-appearance:none}
 .search input:focus{border-bottom-color:var(--fg)}
 .search .k{display:none;position:absolute;right:0;top:6px;font-size:.85rem;color:var(--faint);font-style:italic}
-.results{position:absolute;left:16px;right:16px;top:100%;margin-top:-6px;max-height:min(52vh,420px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;background:var(--bg);border-bottom:1px solid var(--rule);padding-bottom:6px;z-index:6}
+.results{position:absolute;left:16px;right:16px;top:100%;margin-top:-6px;max-height:calc(100dvh - 190px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;background:var(--bg);border-bottom:1px solid var(--rule);padding-bottom:6px;z-index:6}
 .results button,.results .empty{display:grid;grid-template-columns:2rem 1fr auto;align-items:baseline;gap:0 10px;width:100%;text-align:left;padding:10px 0;border-bottom:1px solid var(--rule);font-size:1.1rem}
 .results button:hover .n,.results button.active .n{text-decoration:underline;text-underline-offset:3px}
 .results .idx{font-variant-numeric:oldstyle-nums;color:var(--faint)}
@@ -79,6 +79,8 @@ body[data-sheet="full"] .home{top:calc(10px + env(safe-area-inset-top,0px))}
 .results .deg{font-style:italic;font-size:.95rem;color:var(--muted)}
 .results .empty{display:block;font-style:italic;color:var(--muted);border-bottom:0}
 .results button:last-child{border-bottom:0}
+.results .tally{padding:8px 0 2px;font-size:.95rem}
+body.typing .results{max-height:calc(100dvh - var(--kb,0px) - 90px - env(safe-area-inset-top))}
 .results .add .idx,.results .add .n{color:var(--warm)}
 .results .quick .idx{color:var(--faint)}
 .modes{display:flex;gap:1.4rem;align-items:baseline;margin-top:1rem;font-variant:small-caps;letter-spacing:.08em;font-size:1.05rem}
@@ -178,6 +180,16 @@ label.margin-toggle:not(.sidenote-number){display:none}
 .pl .ring{font-style:italic;font-size:.95rem;color:var(--muted)}
 .pl .m{grid-column:1/-1;font-style:italic;font-size:1rem;color:var(--muted)}
 .pl:hover .n{text-decoration:underline;text-underline-offset:3px}
+/* Bringing people in: the ways in, and the list to look over. A name left out is struck through. */
+.ways{margin-top:1rem}
+.ways .pl,.picks .pl{-webkit-tap-highlight-color:transparent}
+.ways .pl{padding:.8rem 0}
+.picks .pl.out .n{text-decoration:line-through;color:var(--faint)}
+.picks .pl.out .m,.picks .pl.out .ring{color:var(--faint)}
+.picks .pl:hover .n{text-decoration:none}
+.picks .pl.out:hover .n{text-decoration:line-through}
+.note.warn{color:var(--warm);margin-top:.8rem}
+.act:disabled{opacity:.45}
 /* Notes: a list like any notes app, and a page to write on. */
 .nt{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:0 10px;width:100%;text-align:left;padding:.6rem 0;border-bottom:1px solid var(--rule);font-size:1.15rem}
 .nt:last-child{border-bottom:0}
@@ -195,6 +207,9 @@ label.margin-toggle:not(.sidenote-number){display:none}
 .notepad .conn .who{text-align:left}
 .notepad .conn .who:hover{text-decoration:underline;text-underline-offset:3px}
 .notepad .hints button{color:var(--fg);font-style:normal;border-bottom:1px solid var(--rule);margin-right:.9rem}
+/* names offered after an @: held just above the keyboard, where the thumb is */
+.notepad .at{position:sticky;bottom:0;z-index:2;background:var(--bg);margin:0;padding:.55rem 0 .7rem;border-bottom:1px solid var(--rule);line-height:2}
+.notepad .at button{font-size:1.1rem;padding:.15rem 0}
 .tn p button{text-align:left;font:inherit;color:inherit}
 .tn p button:hover{text-decoration:underline;text-underline-offset:3px}
 .sug{display:grid;grid-template-columns:2rem 1fr;gap:0 10px;width:100%;text-align:left;padding:.5rem 0;border-bottom:1px solid var(--rule);font-size:1.15rem}

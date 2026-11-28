@@ -32,6 +32,22 @@ export function mentioned(body: string, people: { id: string; name: string }[]):
 }
 
 /**
+ * The name being typed after an @, if the cursor sits at the end of one: "lunch with @may" gives { from: 11, typed: "may" }.
+ * A name may run to three words, so "@maya ch" still counts. Null when there is no @ in play.
+ */
+export function atToken(text: string, caret: number): { from: number; typed: string } | null {
+  const m = /(^|[\s(])@([\p{L}\p{N}'.-]*(?: [\p{L}\p{N}'.-]+){0,2} ?)$/u.exec(text.slice(0, caret)); if (!m) return null;
+  return { from: m.index + m[1].length, typed: m[2] };
+}
+/** Who an @ could mean: names that start with what was typed first, then names with a later word that does. */
+export function atMatches<T extends { name: string }>(typed: string, people: T[], limit = 5): T[] {
+  const t = typed.trim().toLowerCase(); const sorted = [...people].sort((a, b) => a.name.localeCompare(b.name));
+  if (!t) return sorted.slice(0, limit);
+  const lead = sorted.filter(p => p.name.toLowerCase().startsWith(t)), rest = sorted.filter(p => !p.name.toLowerCase().startsWith(t) && p.name.toLowerCase().split(/\s+/).some(w => w.startsWith(t)));
+  return [...lead, ...rest].slice(0, limit);
+}
+
+/**
  * Notes kept by an earlier version of the app were stored under one person each, with a date like "Nov 7" and no year.
  * This turns them into notes that link to that person.
  */

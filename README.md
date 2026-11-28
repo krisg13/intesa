@@ -75,6 +75,13 @@ Places and schools
 `scripts/build-data.mjs` from `all-the-cities` (MIT; GeoNames data, CC BY 4.0) and `us-colleges` (ISC), which are not
 dependencies of the project. Colleges outside the US are not listed yet.
 
+Bringing people in
+"Bring people in" (`src/ui/contacts.ts`) takes people from the phone's picker, from every contact on the phone (the native
+`ContactPicker.all`, which asks for the Contacts permission), or from a file: LinkedIn's Connections export (.zip or .csv),
+contact cards (.vcf) or a Google or Outlook contacts spreadsheet (`src/lib/importers.ts`, `src/lib/unzip.ts`). The list is
+shown first; a name already on the map is never added twice, only its blanks are filled. Saving goes in batches of 200
+(`cloud.savePeople`), and the map is read back a page of 1,000 rows at a time, the most the API returns per request.
+
 Publishing the website
 Pushing to `main` runs `.github/workflows/pages.yml`: check, build, publish `dist/` to GitHub Pages. The repository's Pages
 source must be set to "GitHub Actions". Bump `VERSION` in `public/sw.js` when the files the service worker keeps change.

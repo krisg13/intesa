@@ -2,14 +2,15 @@ import Foundation
 import Capacitor
 import ContactsUI
 
-/// The page's `ContactPicker` plugin: show the system picker and return the people chosen.
-/// The picker needs no Contacts permission of its own; the app only ever sees what was picked.
+/// The page's `ContactPicker` plugin. `pick` shows the system picker and returns the people chosen; it needs no
+/// permission, and the app sees only what was picked. `all` asks for the Contacts permission and returns everyone.
 @objc(ContactPickerPlugin)
 public class ContactPickerPlugin: CAPPlugin, CAPBridgedPlugin, CNContactPickerDelegate {
     public let identifier = "ContactPickerPlugin"
     public let jsName = "ContactPicker"
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "pick", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "pick", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "all", returnType: CAPPluginReturnPromise)
     ]
 
     private var pending: CAPPluginCall?
@@ -24,6 +25,32 @@ public class ContactPickerPlugin: CAPPlugin, CAPBridgedPlugin, CNContactPickerDe
             picker.delegate = self
             picker.displayedPropertyKeys = [CNContactEmailAddressesKey, CNContactPhoneNumbersKey, CNContactOrganizationNameKey, CNContactJobTitleKey, CNContactPostalAddressesKey]
             top.present(picker, animated: true)
+        }
+    }
+
+    /// Everyone in the phone's contacts. Asks permission the first time; on iOS 18 and later the person may share only some.
+    /// Cards for a company rather than a person are left out.
+    @objc func all(_ call: CAPPluginCall) {
+        let store = CNContactStore()
+        store.requestAccess(for: .contacts) { granted, _ in
+            guard granted else { call.resolve(["items": [], "denied": true]); return }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let keys: [CNKeyDescriptor] = [
+                    CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
+                    CNContactTypeKey as CNKeyDescriptor, CNContactGivenNameKey as CNKeyDescriptor, CNContactFamilyNameKey as CNKeyDescriptor,
+                    CNContactEmailAddressesKey as CNKeyDescriptor, CNContactPhoneNumbersKey as CNKeyDescriptor,
+                    CNContactOrganizationNameKey as CNKeyDescriptor, CNContactJobTitleKey as CNKeyDescriptor, CNContactPostalAddressesKey as CNKeyDescriptor
+                ]
+                var items: [[String: String]] = []
+                do {
+                    try store.enumerateContacts(with: CNContactFetchRequest(keysToFetch: keys)) { c, _ in
+                        if c.contactType == .person { let one = Self.item(c); if !(one["name"] ?? "").isEmpty { items.append(one) } }
+                    }
+                    call.resolve(["items": items])
+                } catch {
+                    call.reject("Could not read contacts.", nil, error)
+                }
+            }
         }
     }
 

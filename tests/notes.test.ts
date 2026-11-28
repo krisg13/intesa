@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { fromLegacy, mentioned, noteSnippet, noteTitle, whenLabel } from '@/lib/notes';
+import { atMatches, atToken, fromLegacy, mentioned, noteSnippet, noteTitle, whenLabel } from '@/lib/notes';
 
 describe('a note\'s title and snippet', () => {
   test('the first line is the title, the rest is the snippet', () => {
@@ -44,5 +44,25 @@ describe('notes from before they could link several people', () => {
     expect(out.find(x => x.body === 'Moving to Denver.')!.id).toBe('kept');
     expect(new Date(out.find(x => x.body === 'Two kids.')!.at).getMonth()).toBe(10);
     expect(out.map(x => x.at)).toEqual([...out.map(x => x.at)].sort().reverse());
+  });
+});
+
+describe('linking a name with @', () => {
+  const people = [{ name: 'Maya Chen' }, { name: 'Marcus Carver' }, { name: 'Nadia Rao' }, { name: 'Chen Wei' }];
+  test('sees the name being typed after an @', () => {
+    expect(atToken('lunch with @may', 15)).toEqual({ from: 11, typed: 'may' });
+    expect(atToken('@', 1)).toEqual({ from: 0, typed: '' });
+    expect(atToken('saw @maya ch', 12)).toEqual({ from: 4, typed: 'maya ch' });
+  });
+  test('ignores an @ inside an address, and one the cursor has left', () => {
+    expect(atToken('write to kris@example.com', 25)).toBeNull();
+    expect(atToken('@maya said hello to everyone there', 34)).toBeNull();
+    expect(atToken('lunch with @may and more', 10)).toBeNull();
+  });
+  test('offers names that start with what was typed, then later words', () => {
+    expect(atMatches('ma', people).map(p => p.name)).toEqual(['Marcus Carver', 'Maya Chen']);
+    expect(atMatches('chen', people).map(p => p.name)).toEqual(['Chen Wei', 'Maya Chen']);
+    expect(atMatches('maya c', people).map(p => p.name)).toEqual(['Maya Chen']);
+    expect(atMatches('zz', people)).toEqual([]);
   });
 });

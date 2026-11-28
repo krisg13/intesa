@@ -17,6 +17,8 @@ import { select } from '@/ui/select';
 
 const client: SupabaseClient<Database> | null = CFG ? createClient<Database>(CFG.url, CFG.anonKey, { auth:{ persistSession:true, autoRefreshToken:true, detectSessionInUrl:true } }) : null;
 let user: User | null=null, pending=false, quietUntil=0;
+/** How many imports are being written. Nothing is reloaded until they finish, or half an import would vanish from the screen. */
+let bulk=0;
 /** Counts our own writes. A reload that started before a write must not overwrite what the write changed. */
 let writes=0;
 /** Display names of the agents that have written to this map, by client id. */
@@ -32,15 +34,24 @@ function run(what: string, fn: (db: SupabaseClient<Database>) => PromiseLike<Res
   return chain;
 }
 
+/**
+ * Every row of a table. The database hands back at most 1,000 rows per request, so a large map has to be asked for
+ * a page at a time. The query must sort on something unique, or pages could overlap.
+ */
+async function every<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<{ data: T[]; error: unknown }> {
+  const SIZE=1000, out: T[]=[];
+  for (let from=0;;from+=SIZE){ const r=await page(from,from+SIZE-1); if (r.error) return { data:out, error:r.error }; const rows=r.data||[]; out.push(...rows); if (rows.length<SIZE) return { data:out, error:null }; }
+}
+
 /** Bring the map in line with the database, keeping everyone already on screen where they are. */
 async function load(){
   const db=client!; const asOf=writes;
   const [pr,pe,ti,no,np,ac]=await Promise.all([
     db.from('profiles').select('*').eq('id',user!.id).maybeSingle(),
-    db.from('people').select('*').order('created_at'),
-    db.from('ties').select('a_id,b_id'),
-    db.from('notes').select('id,kind,body,created_at,created_by').order('created_at',{ascending:false}),
-    db.from('note_people').select('note_id,person_id'),
+    every((a,b)=>db.from('people').select('*').order('created_at').order('id').range(a,b)),
+    every((a,b)=>db.from('ties').select('a_id,b_id').order('id').range(a,b)),
+    every((a,b)=>db.from('notes').select('id,kind,body,created_at,created_by').order('created_at',{ascending:false}).order('id').range(a,b)),
+    every((a,b)=>db.from('note_people').select('note_id,person_id').order('note_id').order('person_id').range(a,b)),
     db.from('activity').select('actor').neq('actor','you').order('at',{ascending:false}).limit(200) ]);
   const err=pr.error||pe.error||ti.error||no.error||np.error; if (err) throw err;
   // We wrote, or a form opened, while this was in flight: what came back may predate it. Try again when things are quiet.
@@ -63,7 +74,7 @@ async function load(){
 }
 // Something changed in the database. Reload soon, but not in the middle of our own writes or while a form is open.
 let timer: ReturnType<typeof setTimeout> | undefined;
-const busy=()=>Date.now()<quietUntil||!!view.editing||!!view.dictate||view.writing;
+const busy=()=>bulk>0||Date.now()<quietUntil||!!view.editing||!!view.dictate||view.writing;
 function kick(){ if (busy()){ pending=true; return; } clearTimeout(timer); timer=setTimeout(()=>{ if (busy()){ pending=true; return; } load().catch(e=>console.warn('cloud: reload',e)); },400); }
 
 export const cloud = {
@@ -72,6 +83,22 @@ export const cloud = {
   get user(){ return user; },
   savePerson(n: Person){ if (cloud.on&&n!==YOU) run(n.name||'a person',db=>db.from('people').upsert(toRow(n))); },
   saveProfile(){ if (cloud.on) run('your details',db=>db.from('profiles').upsert({ id:user!.id, name:YOU.name==='You'?'':YOU.name, title:YOU.title||'', company:YOU.company||'', school:YOU.school||'', city:YOU.city||'', tags:YOU.tags||[] })); },
+  /**
+   * Many people at once, as an import brings them: a few large writes instead of two small ones each.
+   * `fresh` are new and get their tie to you; `changed` were on the map and had blanks filled. Resolves with how many could not be saved.
+   */
+  async savePeople(fresh: Person[], changed: Person[], progress?: (done: number, total: number) => void): Promise<number> {
+    if (!cloud.on) return 0;
+    const SIZE=200, total=fresh.length+changed.length; let done=0, failed=0; bulk++;
+    const write=(n: number, fn: (db: SupabaseClient<Database>) => PromiseLike<Result>, counted: boolean)=>{ writes++;
+      chain=chain.then(()=>fn(client!)).then(res=>{ if (res&&res.error&&res.error.code!=='23505') throw res.error; if (counted){ done+=n; progress?.(done,total); } })
+        .catch(e=>{ console.warn('cloud: import',e); if (counted){ failed+=n; done+=n; progress?.(done,total); } }); };
+    for (let i=0;i<fresh.length;i+=SIZE){ const part=fresh.slice(i,i+SIZE), rows=part.map(toRow), ties=part.map(n=>({ a_id:null, b_id:n.id }));
+      write(part.length,db=>db.from('people').upsert(rows),true); write(part.length,db=>db.from('ties').insert(ties),false); }
+    for (let i=0;i<changed.length;i+=SIZE){ const rows=changed.slice(i,i+SIZE).filter(n=>n!==YOU).map(toRow); write(rows.length,db=>db.from('people').upsert(rows),true); }
+    await chain; bulk--; quietUntil=Date.now()+1500; pending=true;
+    return failed;
+  },
   removePerson(id: string){ if (cloud.on) run('the removal',db=>db.from('people').delete().eq('id',id)); },
   /** Record or remove a tie. "you" is stored as an empty first end, and pairs are stored in a fixed order. */
   tie(a: string, b: string, added: boolean){ if (!cloud.on) return; let x=a==='you'?null:a, y=b==='you'?null:b; if (y===null){ y=x; x=null; } if (y===null) return; if (x!==null&&x>y){ const t=x; x=y; y=t; }

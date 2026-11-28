@@ -49,10 +49,12 @@ export function draw(){
   }
 
   ctx.lineCap='round';
+  // with hundreds of people tied straight to you, their lines would ink the middle solid: let each one fade as they multiply
+  const crowd = YOU.deg>120 ? Math.max(.1,120/YOU.deg) : 1;
   for (const l of links){
     if (view.pathLinks.has(l)) continue;
     const life = Math.min(l.source.life,l.target.life);
-    let a = (focus ? .05 : .13 + .1*Math.min(1.2,l.w)) * life; let col = view.tokens.fg; let w = (.45+l.w*.55)/k;
+    let a = (focus ? .05 : .13 + .1*Math.min(1.2,l.w)) * life * ((l.source===YOU||l.target===YOU)?crowd:1); let col = view.tokens.fg; let w = (.45+l.w*.55)/k;
     if (view.selected && (l.source===view.selected||l.target===view.selected)) { a=.5*life; col=view.tokens.fg; w=1.1/k; }
     else if (view.matchSet && !view.selected && view.matchSet.has(l.source.id) && view.matchSet.has(l.target.id)) { a=.35*life; }
     ctx.strokeStyle=col; ctx.globalAlpha=a; ctx.lineWidth=w; strokeEdge(l.source,l.target,1);

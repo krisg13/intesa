@@ -26,6 +26,9 @@ function lead(n: Person){
     const mail = n.emailCount ? `${n.emailCount} emails since, the last on ${esc(n.lastContact)}.` : '';
     if (n.where) return `<p><span class="newthought">You met at ${esc(n.where)}</span>${n.when?`, ${esc(n.when)}`:''}.${sn(`Direct. ${mail||'Added by you.'}${firstSeen?' '+firstSeen[0].toUpperCase()+firstSeen.slice(1)+'.':''}`)} ${esc(first)} is one of ${c[1]} people you know first-hand.</p>`;
     if (n.emailCount) return `<p><span class="newthought">You know ${esc(first)} first-hand.</span> ${mail}${sn(`Direct. ${firstSeen?firstSeen[0].toUpperCase()+firstSeen.slice(1)+'.':'One of '+c[1]+' people in the first ring.'}`)}</p>`;
+    const src=(s: string)=>n.sources.includes(s);
+    const from = src('Phone contacts')||src('Contact cards') ? `${first} is in your contacts.` : src('LinkedIn') ? `You are connected to ${first} on LinkedIn.` : src('Imported file') ? `${first} came in from a file.` : '';
+    if (from) return `<p><span class="newthought">${esc(from)}</span> ${firstSeen?`Intesa had seen them before that, ${firstSeen}.`:'Nothing in your mail or calendar yet.'}${sn('Direct. Everyone you bring in starts in the first ring.')}</p>`;
     return `<p><span class="newthought">You added ${esc(first)} yourself.</span> ${firstSeen?`Intesa had seen them before that, ${firstSeen}.`:'Nothing in your mail or calendar yet.'}${sn('Direct. Counted in the first ring because you said so.')}</p>`;
   }
   if (n.degree===2){

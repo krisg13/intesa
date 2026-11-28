@@ -15,7 +15,7 @@ import { graphChanged, updateStats } from '@/ui/edit';
 import { renderPanel } from '@/ui/panel';
 import { select } from '@/ui/select';
 
-const client: SupabaseClient<Database> | null = CFG ? createClient<Database>(CFG.url, CFG.anonKey, { auth:{ persistSession:true, autoRefreshToken:true, detectSessionInUrl:false } }) : null;
+const client: SupabaseClient<Database> | null = CFG ? createClient<Database>(CFG.url, CFG.anonKey, { auth:{ persistSession:true, autoRefreshToken:true, detectSessionInUrl:true } }) : null;
 let user: User | null=null, pending=false, quietUntil=0;
 /** Counts our own writes. A reload that started before a write must not overwrite what the write changed. */
 let writes=0;
@@ -84,7 +84,7 @@ export const cloud = {
     run('the note',db=>db.from('notes').update({ kind:note.kind, body:note.body }).eq('id',note.id));
     if (relink){ run('who the note is about',db=>db.from('note_people').delete().eq('note_id',note.id)); if (links.length) run('who the note is about',db=>db.from('note_people').insert(links)); } },
   deleteNote(id: string){ if (cloud.on) run('the note',db=>db.from('notes').delete().eq('id',id)); },
-  sendCode: (email: string)=>client!.auth.signInWithOtp({ email, options:{ shouldCreateUser:true } }),
+  sendCode: (email: string)=>client!.auth.signInWithOtp({ email, options:{ shouldCreateUser:true, emailRedirectTo:/^https?:$/.test(location.protocol)?location.origin+location.pathname:undefined } }),
   verify: (email: string, token: string)=>client!.auth.verifyOtp({ email, token, type:'email' }),
   async signOut(){ await client!.auth.signOut(); forgetSession(); },
   /** Who wrote something, for display. */
@@ -95,6 +95,8 @@ export const cloud = {
     const btn=document.getElementById('cloudBtn'); if (btn){ btn.hidden=false; btn.addEventListener('click',cloudSheet); }
     const { data:{ session } }=await client.auth.getSession().catch(()=>({data:{session:null}}));
     if (!session){ if (CLOUD){ forgetSession(); location.reload(); } return; }
+    // Arrived by the link in a sign-in mail: the page was drawn as the sample before the session existed, so draw it again.
+    if (!CLOUD){ history.replaceState(null,'',location.pathname); location.reload(); return; }
     user=session.user; cloud.on=true; if (btn) btn.textContent='Account';
     try{ await load(); }catch(e){ console.warn('cloud: load',e); say('Could not load your map. Check your connection.'); }
     updateStats();

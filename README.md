@@ -59,7 +59,13 @@ Deploy the backend
     INTESA_SITE_URL=https://krisg13.github.io/intesa supabase config push
     supabase db push
     supabase functions deploy mcp
-Then put the project URL and publishable key in `public/config.js`. Agents connect to `<project url>/functions/v1/mcp`;
+Then put the project URL and publishable key in `public/config.js`.
+The live project is `sssbxtjqvollmknofuhu`. The command line may be signed in to a different Supabase account; give these
+commands that project's access token in `SUPABASE_ACCESS_TOKEN` rather than running `supabase login`, which replaces the stored one.
+`db push` and `functions deploy` need `--remote`/a link and `--yes` when not run by hand.
+Sign-in mail: until a mail service is connected (`[auth.email.smtp]`), a free project sends Supabase's own mail, which carries a
+link and no code, goes only to the project's own members, and cannot be restyled, so `config push` fails on the two template
+sections (comment them out for the push). The page signs in from that link as well as from a code. Agents connect to `<project url>/functions/v1/mcp`;
 the consent page is served at `<site url>/oauth/consent/`.
 
 Publishing the website

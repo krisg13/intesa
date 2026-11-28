@@ -11,7 +11,7 @@ const linkForce = () => sim.force('link') as ForceLink<Person, Link>;
 const charge = () => sim.force('charge') as ForceManyBody<Person>;
 const forceX = () => sim.force('x') as ForceX<Person>, forceY = () => sim.force('y') as ForceY<Person>;
 
-/** Web: rings around you. Geography: everyone pulled to their city. */
+/** Connections: rings around you. Geography: everyone pulled to their city. */
 export function applyMode(){
   if (view.mode==='web'){
     linkForce().distance(l=>l.source.degree===0?150:l.target.degree===3?40:66).strength(.55);

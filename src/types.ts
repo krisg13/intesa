@@ -51,7 +51,7 @@ export interface Dictate { text: string; listening: boolean; status: string }
 /** What a spoken sentence was understood to say. */
 export interface Parsed { name: string; where: string; when: string; through: string; company: string; title: string; reason: string }
 
-export interface Tokens { bg: string; fg: string; muted: string; accent: string; deg2: string; deg3: string; path: string; warm: string; you: string; light: boolean }
+export interface Tokens { bg: string; fg: string; muted: string; accent: string; deg2: string; deg3: string; path: string; warm: string; you: string; geo: string; light: boolean }
 
 export interface View {
   W: number; H: number; DPR: number; transform: ZoomTransform; mode: 'web' | 'map';

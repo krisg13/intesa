@@ -5,14 +5,14 @@
 @font-face{font-family:et-book;font-weight:400;font-style:italic;src:url(/fonts/et-book-display-italic-old-style-figures.woff) format("woff")}
 @font-face{font-family:et-book;font-weight:700;font-style:normal;src:url(/fonts/et-book-bold-line-figures.woff) format("woff")}
 :root{
-  --bg:#fffff8; --fg:#111; --muted:#6b6b66; --faint:#a8a8a2; --rule:rgba(17,17,17,.18); --accent:#111; --deg2:#8d8d88; --deg3:#111; --path:#111; --warm:#8a4b00; --you:#111;
+  --bg:#fffff8; --fg:#111; --muted:#6b6b66; --faint:#a8a8a2; --rule:rgba(17,17,17,.18); --accent:#111; --deg2:#8d8d88; --deg3:#111; --path:#111; --warm:#8a4b00; --you:#111; --geo:#1f55ff;
   --scrim:255,255,248;
   --display:et-book,Georgia,'Times New Roman',serif; --body:et-book,Georgia,'Times New Roman',serif; --num:et-book,Georgia,serif;
   --figw:56%;
   color-scheme:light;
 }
-@media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){ --bg:#151515; --fg:#ddd; --muted:#999; --faint:#666; --rule:rgba(221,221,221,.2); --accent:#ddd; --deg2:#777; --deg3:#ddd; --path:#fff; --warm:#d99a5a; --you:#fff; --scrim:21,21,21; color-scheme:dark; } }
-:root[data-theme="dark"]{ --bg:#151515; --fg:#ddd; --muted:#999; --faint:#666; --rule:rgba(221,221,221,.2); --accent:#ddd; --deg2:#777; --deg3:#ddd; --path:#fff; --warm:#d99a5a; --you:#fff; --scrim:21,21,21; color-scheme:dark; }
+@media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){ --bg:#151515; --fg:#ddd; --muted:#999; --faint:#666; --rule:rgba(221,221,221,.2); --accent:#ddd; --deg2:#777; --deg3:#ddd; --path:#fff; --warm:#d99a5a; --you:#fff; --geo:#6c9bff; --scrim:21,21,21; color-scheme:dark; } }
+:root[data-theme="dark"]{ --bg:#151515; --fg:#ddd; --muted:#999; --faint:#666; --rule:rgba(221,221,221,.2); --accent:#ddd; --deg2:#777; --deg3:#ddd; --path:#fff; --warm:#d99a5a; --you:#fff; --geo:#6c9bff; --scrim:21,21,21; color-scheme:dark; }
 
 html{font-size:14px}
 html,body{height:100%}

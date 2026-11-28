@@ -1,6 +1,5 @@
 // Switching views, the theme, the phone's bottom bar, and the sheet's swipe gestures.
-import { themeBtn } from '@/graph/draw';
-import { MAPH, MAPW } from '@/graph/geo';
+import { mapFit, themeBtn } from '@/graph/draw';
 import { fitK, flyTo } from '@/graph/interact';
 import { applyMode } from '@/graph/sim';
 import { view } from '@/state';
@@ -10,7 +9,7 @@ import { renderSug } from '@/ui/suggest';
 
 const mWeb=el('mWeb'), mMap=el('mMap'), mSug=el('mSug');
 function setMode(m: 'web' | 'map'){ view.mode=m; mWeb.classList.toggle('on',m==='web'); mMap.classList.toggle('on',m==='map'); applyMode(); hint.classList.add('gone');
-  if (m==='map') flyTo(0,0,Math.min(1,(view.W-40)/MAPW,(view.H-200)/MAPH)); else flyTo(0,0,fitK()); }
+  if (m==='map'){ const f=mapFit(); flyTo(f.x,f.y,f.k); } else flyTo(0,0,fitK()); }
 // the phone's bar mirrors the masthead's buttons
 const bWeb=el('bWeb'), bMap=el('bMap'), bSug=el('bSug');
 function syncBar(){ bWeb.classList.toggle('on',mWeb.classList.contains('on')); bMap.classList.toggle('on',mMap.classList.contains('on')); bSug.classList.toggle('on',mSug.classList.contains('on')); }

@@ -1,7 +1,7 @@
 // Everything drawn on the canvas: ties, people, labels, the traced path, and the world map behind the Geography view.
 import { CITIES } from '@/data/cities';
-import { MAPH, MAPW, geoXY, landPath, latY, lngX } from '@/graph/geo';
-import { adj, links, nodes, radius } from '@/model';
+import { MAPH, MAPW, geoXY, landPath } from '@/graph/geo';
+import { YOU, adj, links, nodes, radius } from '@/model';
 import { view } from '@/state';
 import type { Person } from '@/types';
 
@@ -17,7 +17,7 @@ export const HOP = reduced?0:380;
 const ease = (t: number) => t<=0?0:t>=1?1:1-Math.pow(1-t,3);
 const FONT = "et-book, Georgia, 'Times New Roman', serif";
 function readTokens(){ const cs=getComputedStyle(document.documentElement); const g=(k: string)=>cs.getPropertyValue(k).trim();
-  view.tokens={bg:g('--bg'),fg:g('--fg'),muted:g('--muted'),accent:g('--accent'),deg2:g('--deg2'),deg3:g('--deg3'),path:g('--path'),warm:g('--warm'),you:g('--you'),light:cs.colorScheme!=='dark'};
+  view.tokens={bg:g('--bg'),fg:g('--fg'),muted:g('--muted'),accent:g('--accent'),deg2:g('--deg2'),deg3:g('--deg3'),path:g('--path'),warm:g('--warm'),you:g('--you'),geo:g('--geo'),light:cs.colorScheme!=='dark'};
   themeBtn.textContent = view.tokens.light ? 'Dark' : 'Light'; }
 export const themeBtn = document.getElementById('theme') as HTMLElement;
 export function resize(){ view.DPR=Math.min(2,devicePixelRatio||1); view.W=canvas.clientWidth; view.H=canvas.clientHeight; canvas.width=view.W*view.DPR; canvas.height=view.H*view.DPR; draw(); }
@@ -41,13 +41,18 @@ export function draw(){
   const P = view.pathSeq.length ? (HOP ? (now-view.pathT0)/HOP : 99) : 0; const reached = Math.floor(P);
   const onPath = (n: Person) => view.pathIdx.has(n) && view.pathIdx.get(n)!<=reached;
 
-  if (view.mode==='map') drawMap(k);
+  // Geography is its own picture: the world and one spot per city. No ties, no individual people.
+  if (view.mode==='map'){
+    drawMap(k);
+    if (view.sugActive){ const {a,b}=view.sugActive; ctx.save(); ctx.lineCap='round'; ctx.setLineDash([6/k,5/k]); ctx.lineDashOffset=-(now/40)%11/k; ctx.strokeStyle=view.tokens.warm; ctx.globalAlpha=.95; ctx.lineWidth=2/k; strokeEdge(a,b,1); ctx.restore(); more=true; }
+    ctx.globalAlpha=1; if (more) animate(40); return;
+  }
 
   ctx.lineCap='round';
   for (const l of links){
     if (view.pathLinks.has(l)) continue;
     const life = Math.min(l.source.life,l.target.life);
-    let a = (focus ? .05 : (view.mode==='map'?.07:.13) + .1*Math.min(1.2,l.w)) * life; let col = view.tokens.fg; let w = (.45+l.w*.55)/k*(view.mode==='map'?.7:1);
+    let a = (focus ? .05 : .13 + .1*Math.min(1.2,l.w)) * life; let col = view.tokens.fg; let w = (.45+l.w*.55)/k;
     if (view.selected && (l.source===view.selected||l.target===view.selected)) { a=.5*life; col=view.tokens.fg; w=1.1/k; }
     else if (view.matchSet && !view.selected && view.matchSet.has(l.source.id) && view.matchSet.has(l.target.id)) { a=.35*life; }
     ctx.strokeStyle=col; ctx.globalAlpha=a; ctx.lineWidth=w; strokeEdge(l.source,l.target,1);
@@ -66,9 +71,9 @@ export function draw(){
     strokeEdge(a,b,1); ctx.restore(); more=true; }
 
   for (const n of nodes){
-    const geo = view.mode==='map'; const r = radius(n)*n.hs*(.3+.7*n.life)*(geo?.55:1); const c = color(n); const op = onPath(n);
+    const r = radius(n)*n.hs*(.3+.7*n.life); const c = color(n); const op = onPath(n);
     const sugLit = view.sugActive&&(n===view.sugActive.a||n===view.sugActive.b);
-    let a = n.life*(geo && !(op||n===view.hover||sugLit) ? (n.degree<=1?.8:.5) : 1);
+    let a = n.life;
     if (focus){ a *= (op||(view.selected&&adj.get(view.selected.id)!.has(n.id)&&reached>=view.pathSeq.length)||(view.matchSet&&!view.selected&&view.matchSet.has(n.id))||sugLit||n===view.hover) ? 1 : .14; }
     ctx.globalAlpha=a;
     const lit = op||n===view.hover||sugLit;
@@ -100,22 +105,63 @@ export function draw(){
   ctx.globalAlpha=1;
   if (more) animate(40);
 }
+/** Where to look so that every city with one of your people in it is in view: a centre and a zoom. The whole world if there is nobody yet. */
+export function mapFit(): { x: number; y: number; k: number } {
+  const pts = [...new Set(nodes.filter(n=>n!==YOU && CITIES[n.city]).map(n=>n.city))].map(c=>geoXY({city:c}));
+  const world = { x:0, y:0, k:Math.min(1,(view.W-40)/MAPW,(view.H-200)/MAPH) };
+  if (!pts.length) return world;
+  const x0=Math.min(...pts.map(p=>p.x)), x1=Math.max(...pts.map(p=>p.x)), y0=Math.min(...pts.map(p=>p.y)), y1=Math.max(...pts.map(p=>p.y));
+  // room around the outermost spots for their halos and names
+  const k=Math.min(2.2,(view.W-96)/Math.max(1,x1-x0),(view.H-320)/Math.max(1,y1-y0));
+  return { x:(x0+x1)/2, y:(y0+y1)/2, k:Math.max(world.k,k) };
+}
+/** A city on the Geography view: where it is, how big its spot is drawn, and how many of your people are there. */
+export interface Spot { name: string; x: number; y: number; r: number; count: number }
+let spots: Spot[] = [];
+/** The city spot under a point in map coordinates, if any. Small spots get a finger-sized target. */
+export function spotAt(x: number, y: number, k: number): Spot | null {
+  let best: Spot | null = null, bestD = Infinity;
+  for (const s of spots){ const d=Math.hypot(x-s.x,y-s.y); if (d<=Math.max(s.r,16/k) && d<bestD){ best=s; bestD=d; } }
+  return best;
+}
 function drawMap(k: number){
   ctx.save();
   ctx.beginPath(); ctx.rect(-MAPW/2,-MAPH/2,MAPW,MAPH); ctx.clip();
   const ink = (a: number) => view.tokens.light?`rgba(17,17,17,${a})`:`rgba(221,221,221,${a})`;
-  if (landPath){ ctx.fillStyle = ink(.04); ctx.fill(landPath,'evenodd');
-    ctx.strokeStyle = ink(.22); ctx.lineWidth=.7/k; ctx.lineJoin='round'; ctx.stroke(landPath); }
-  ctx.strokeStyle = ink(.06); ctx.lineWidth=1/k;
-  for (let lng=-150; lng<=150; lng+=30){ const x=lngX(lng); ctx.beginPath(); ctx.moveTo(x,-MAPH/2); ctx.lineTo(x,MAPH/2); ctx.stroke(); }
-  for (let lat=-60; lat<=60; lat+=30){ const y=latY(lat); ctx.beginPath(); ctx.moveTo(-MAPW/2,y); ctx.lineTo(MAPW/2,y); ctx.stroke(); }
-  ctx.textAlign='center'; ctx.textBaseline='top';
-  const counts: Record<string, number> = {}; nodes.forEach(n=>counts[n.city]=(counts[n.city]||0)+1);
-  for (const [name] of Object.entries(CITIES)){
-    const g = geoXY({city:name}); const c = counts[name]||0; const rr = 18 + Math.sqrt(c)*9;
-    ctx.strokeStyle = ink(.3); ctx.setLineDash([2/k,3/k]); ctx.beginPath(); ctx.arc(g.x,g.y,rr,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle=view.tokens.muted; ctx.globalAlpha=.95; ctx.font=`small-caps 400 ${12/k}px ${FONT}`; ctx.fillText(name, g.x, g.y+rr+6/k);
-    if (k>.6){ ctx.font=`italic 400 ${10.5/k}px ${FONT}`; ctx.fillText(c+' people', g.x, g.y+rr+20/k); }
+  if (landPath){ ctx.fillStyle = ink(.05); ctx.fill(landPath,'evenodd');
+    ctx.strokeStyle = ink(.2); ctx.lineWidth=.7/k; ctx.lineJoin='round'; ctx.stroke(landPath); }
+
+  // How many of your people are in each city, and how many of those the current search has lit.
+  const count = new Map<string, number>(), lit = new Map<string, number>();
+  for (const n of nodes){ if (n===YOU || !CITIES[n.city]) continue; count.set(n.city,(count.get(n.city)||0)+1); if (view.matchSet && view.matchSet.has(n.id)) lit.set(n.city,(lit.get(n.city)||0)+1); }
+  // Spots keep a readable size on screen at any zoom: small from far out, so neighbouring cities stay apart, larger as you move in.
+  const grow = (.55+.65*Math.min(2,k))/k;
+  spots = [...count].map(([name,c])=>{ const g=geoXY({city:name}); return { name, x:g.x, y:g.y, r:(5+2.4*Math.sqrt(c))*grow, count:c }; }).sort((a,b)=>b.count-a.count);
+  const chosen = view.selected && view.selected!==YOU ? view.selected.city : null;
+  const dim = (s: Spot) => view.matchSet ? (lit.has(s.name)?1:.14) : chosen ? (s.name===chosen?1:.3) : 1;
+
+  ctx.fillStyle = view.tokens.geo;
+  for (const s of spots){ const a=dim(s);
+    ctx.globalAlpha=.16*a; ctx.beginPath(); ctx.arc(s.x,s.y,s.r*1.85,0,Math.PI*2); ctx.fill();   // a soft halo, so a concentration reads from far out
+    ctx.globalAlpha=.88*a; ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill(); }
+  // Your own city wears the ring you wear on the other view; the city of whoever is open gets a heavier one.
+  ctx.strokeStyle = view.tokens.fg; ctx.globalAlpha=1;
+  const home = spots.find(s=>s.name===YOU.city); if (home && !chosen){ ctx.lineWidth=1/k; ctx.beginPath(); ctx.arc(home.x,home.y,home.r+3.5/k,0,Math.PI*2); ctx.stroke(); }
+  const open = chosen && spots.find(s=>s.name===chosen); if (open){ ctx.lineWidth=1.4/k; ctx.beginPath(); ctx.arc(open.x,open.y,open.r+4/k,0,Math.PI*2); ctx.stroke(); }
+
+  ctx.restore();   // names may run past the edge of the map
+
+  // Names, biggest concentrations first; a name that would sit on another is left out until you move in.
+  ctx.save(); ctx.textAlign='center'; ctx.textBaseline='top';
+  const placed: number[][]=[];
+  for (const s of spots){ const a=dim(s); if (a<.5 && !(view.matchSet||chosen)) continue;
+    const size=12/k; ctx.font=`small-caps 400 ${size}px ${FONT}`; const w=ctx.measureText(s.name).width; const top=s.y+s.r+5/k;
+    const rect=[s.x-w/2-4/k, top, w+8/k, size*2.4];
+    if (a<1 || placed.some(p=>rect[0]<p[0]+p[2]&&rect[0]+rect[2]>p[0]&&rect[1]<p[1]+p[3]&&rect[1]+rect[3]>p[1])) continue;
+    placed.push(rect);
+    ctx.globalAlpha=.95; ctx.fillStyle=view.tokens.fg; ctx.fillText(s.name, s.x, top);
+    const m=lit.get(s.name); const tally = view.matchSet ? `${m} of ${s.count}` : s.count===1 ? '1 person' : `${s.count} people`;
+    ctx.font=`italic 400 ${10.5/k}px ${FONT}`; ctx.fillStyle=view.tokens.muted; ctx.fillText(tally, s.x, top+size*1.15);
   }
   ctx.restore();
 }

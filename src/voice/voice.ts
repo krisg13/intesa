@@ -1,18 +1,24 @@
-// Adding someone by voice. Speech becomes a sentence; the sentence becomes fields in the add form, for you to check.
-// In the phone app the recogniser is native; in a browser it is the Web Speech API. Claude reads the sentence inside
-// the artifact viewer; rules read it everywhere else.
+// Speaking to Intesa. Signed in, what you say goes to the assistant, which works out who and what you meant and
+// proposes the changes (voice/ask.ts). Signed out, or when the assistant cannot be reached, there is the plain way,
+// kept here: speech becomes a sentence, and rules turn the sentence into fields in the add form for you to check.
+// In the phone app the recogniser is native; in a browser it is the Web Speech API.
 import { findPerson } from '@/model';
+import { cloud } from '@/data/cloud';
 import { canListen } from '@/native';
 import { view } from '@/state';
 import type { Parsed } from '@/types';
 import { el, panelBody } from '@/ui/dom';
 import { renderEdit, startNew } from '@/ui/edit';
+import { startAsk } from '@/voice/ask';
 import { initHearing, startHearing, stopHearing, type Hearing } from '@/voice/listen';
 import { ruleParse, whenFromPhrase } from '@/voice/parse';
 
-function startVoice(){
-  startNew(); view.dictate={text:'',listening:false,status:''}; renderEdit(view.editing!);
-  if (canListen) listen(); else { view.dictate.status='This browser cannot listen. Type what you would have said, then fill in from it.'; updateDictate(); panelBody.querySelector<HTMLElement>('.heard')!.focus(); }
+/** Start speaking. With someone's page open, the assistant takes "she" and "he" to mean them. */
+export function startVoice(){ if (cloud.on) startAsk(fillForm); else fillForm(''); }
+/** The plain way: the add form, filled in from one sentence by rules. Given a sentence already said, it starts from that. */
+function fillForm(said: string){
+  startNew(); view.dictate={text:said,listening:false,status:''}; renderEdit(view.editing!);
+  if (said) applyUtterance(said); else if (canListen) listen(); else { view.dictate.status='This browser cannot listen. Type what you would have said, then fill in from it.'; updateDictate(); panelBody.querySelector<HTMLElement>('.heard')!.focus(); }
 }
 /** Show the current status line and what has been heard so far. */
 function updateDictate(){ const box=panelBody.querySelector('.dictate'); if (!box||!view.dictate) return; const st=box.querySelector('.status')!; st.textContent=view.dictate.status||''; st.classList.toggle('live',!!view.dictate.listening); const h=box.querySelector<HTMLTextAreaElement>('.heard')!; if (document.activeElement!==h){ h.value=view.dictate.text||''; h.style.height='auto'; h.style.height=(h.scrollHeight+2)+'px'; } const ag=box.querySelector('#againBtn'); if (ag) ag.textContent=view.dictate.listening?'Stop listening':'Listen again'; }

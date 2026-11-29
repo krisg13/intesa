@@ -6,7 +6,8 @@ import { toNode, toRow, type Database } from '@/data/rows';
 import { store } from '@/data/store';
 import { placeGeo } from '@/graph/geo';
 import { R } from '@/lib/random';
-import type { NoteDoc, Person } from '@/types';
+import type { NoteDoc, Person, Todo } from '@/types';
+import type { Ask, Plan } from '../../supabase/functions/_shared/voice';
 import { YOU, bfs, byId, links, nodes, tie } from '@/model';
 import { view } from '@/state';
 import { cloudSheet } from '@/ui/account';
@@ -23,6 +24,8 @@ let bulk=0;
 let writes=0;
 /** Display names of the agents that have written to this map, by client id. */
 const names: Record<string, string>={};
+/** The list new to-dos go in, once it has been found or made. Agents use the same one. */
+let followUps: string | null=null;
 const forgetSession=()=>{ try{ Object.keys(localStorage).filter(k=>/^sb-.*-auth-token$/.test(k)).forEach(k=>localStorage.removeItem(k)); }catch(e){} };
 
 // Writes run one after another, so a person always lands before their ties. A duplicate is not an error.
@@ -46,14 +49,15 @@ async function every<T>(page: (from: number, to: number) => PromiseLike<{ data: 
 /** Bring the map in line with the database, keeping everyone already on screen where they are. */
 async function load(){
   const db=client!; const asOf=writes;
-  const [pr,pe,ti,no,np,ac]=await Promise.all([
+  const [pr,pe,ti,no,np,td,ac]=await Promise.all([
     db.from('profiles').select('*').eq('id',user!.id).maybeSingle(),
     every((a,b)=>db.from('people').select('*').order('created_at').order('id').range(a,b)),
     every((a,b)=>db.from('ties').select('a_id,b_id').order('id').range(a,b)),
     every((a,b)=>db.from('notes').select('id,kind,body,created_at,created_by').order('created_at',{ascending:false}).order('id').range(a,b)),
     every((a,b)=>db.from('note_people').select('note_id,person_id').order('note_id').order('person_id').range(a,b)),
+    every((a,b)=>db.from('todos').select('id,title,due_on,person_id,created_at').is('done_at',null).order('created_at').order('id').range(a,b)),
     db.from('activity').select('actor').neq('actor','you').order('at',{ascending:false}).limit(200) ]);
-  const err=pr.error||pe.error||ti.error||no.error||np.error; if (err) throw err;
+  const err=pr.error||pe.error||ti.error||no.error||np.error||td.error; if (err) throw err;
   // We wrote, or a form opened, while this was in flight: what came back may predate it. Try again when things are quiet.
   if (asOf!==writes||view.editing||view.dictate||view.writing){ pending=true; return; }
   for (const a of new Set((ac.data||[]).map(x=>x.actor))) if (!names[a]){ const r=await db.rpc('actor_name',{ cid:a }); names[a]=typeof r.data==='string'?r.data:a; }
@@ -68,6 +72,7 @@ async function load(){
   (ti.data||[]).forEach(t=>{ const a=t.a_id||'you', b=t.b_id; if (ids.has(a)&&ids.has(b)) links.push(tie(a,b)); });
   const about=new Map<string, string[]>(); (np.data||[]).forEach(l=>{ if (ids.has(l.person_id)) about.set(l.note_id,[...(about.get(l.note_id)||[]),l.person_id]); });
   store.notebook=(no.data||[]).map(x=>({ id:x.id, body:x.body, kind:x.kind, at:x.created_at, people:about.get(x.id)||[], by:x.created_by }));
+  store.todos=(td.data||[]).map(t=>({ id:t.id, title:t.title, due:t.due_on||'', person:t.person_id&&ids.has(t.person_id)?t.person_id:'', at:t.created_at }));
   graphChanged();
   if (view.selected){ const s=byId.get(view.selected.id); if (s){ view.selected=s; if (!panel.hidden&&!view.editing) renderPanel(s, bfs(YOU,s)||[s]); } else select(null); }
   pending=false;
@@ -111,6 +116,29 @@ export const cloud = {
     run('the note',db=>db.from('notes').update({ kind:note.kind, body:note.body }).eq('id',note.id));
     if (relink){ run('who the note is about',db=>db.from('note_people').delete().eq('note_id',note.id)); if (links.length) run('who the note is about',db=>db.from('note_people').insert(links)); } },
   deleteNote(id: string){ if (cloud.on) run('the note',db=>db.from('notes').delete().eq('id',id)); },
+  /** A to-do goes in the "Follow-ups" list, which is made the first time it is needed. */
+  addTodo(todo: Todo){ if (!cloud.on) return;
+    run('the to-do',async db=>{
+      if (!followUps){ const name='Follow-ups'; const find=()=>db.from('lists').select('id').eq('name',name).limit(1).maybeSingle();
+        followUps=(await find()).data?.id ?? null;
+        if (!followUps){ await db.from('lists').insert({ name }); followUps=(await find()).data?.id ?? null; } }
+      return db.from('todos').insert({ id:todo.id, title:todo.title, due_on:todo.due||null, person_id:todo.person||null, list_id:followUps }); }); },
+  doneTodo(id: string){ if (cloud.on) run('the to-do',db=>db.from('todos').update({ done_at:new Date().toISOString() }).eq('id',id)); },
+  /**
+   * Send what was said to the voice function and get back what it proposes. Nothing is changed by asking.
+   * On failure `error` is a short code: signed_out, offline, slow, or whatever the function answered (no_key, busy, failed…).
+   */
+  async ask(body: Ask): Promise<{ plan?: Plan; error?: string }> {
+    if (!client||!cloud.on) return { error:'signed_out' };
+    try{
+      const { data:{ session } }=await client.auth.getSession(); if (!session) return { error:'signed_out' };
+      const res=await fetch(CFG!.url+'/functions/v1/voice',{ method:'POST', signal:AbortSignal.timeout(90000),
+        headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${session.access_token}`, apikey:CFG!.anonKey }, body:JSON.stringify(body) });
+      const out=await res.json().catch(()=>null);
+      if (!res.ok||!out||typeof out.say!=='string'||!Array.isArray(out.actions)) return { error:(out&&typeof out.error==='string'&&out.error)||'failed' };
+      return { plan:out as Plan };
+    }catch(e){ return { error:e instanceof DOMException&&e.name==='TimeoutError'?'slow':'offline' }; }
+  },
   sendCode: (email: string)=>client!.auth.signInWithOtp({ email, options:{ shouldCreateUser:true, emailRedirectTo:/^https?:$/.test(location.protocol)?location.origin+location.pathname:undefined } }),
   verify: (email: string, token: string)=>client!.auth.verifyOtp({ email, token, type:'email' }),
   async signOut(){ await client!.auth.signOut(); forgetSession(); },

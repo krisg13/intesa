@@ -7,9 +7,12 @@ import type { Pair, Person } from '@/types';
 import { hint, page, panel, scrimR, sheet, syncEmpty } from '@/ui/dom';
 import { setFocus } from '@/ui/edit';
 import { renderPanel } from '@/ui/panel';
+import { stopHearing } from '@/voice/listen';
 
 export function select(n: Person | null){
   if (view.editing && view.editing!==n){ view.editing=null; view.draft=null; }
+  // Whatever was being said is over once another page opens; left set, it would hold off every reload of the map.
+  if (view.dictate && !view.editing){ view.dictate=null; stopHearing(); }
   if (document.body.classList.contains('focusing')) setFocus(false);
   view.selected = n; view.pathNodes=new Set(); view.pathLinks=new Set(); view.pathIdx=new Map(); view.pathSeq=[]; hint.classList.add('gone');
   if (!n){ panel.hidden=true; scrimR.classList.remove('on'); syncEmpty(); draw(); return; }

@@ -4,6 +4,7 @@ import { CLOUD } from '@/config';
 import { cityOptions, schoolOptions, tidyCity } from '@/data/places';
 import { cloud } from '@/data/cloud';
 import { addNote, unlinkPerson } from '@/data/notes';
+import { unlinkTodos } from '@/data/todos';
 import { saveStore, store, storeDirty } from '@/data/store';
 import { draw } from '@/graph/draw';
 import { placeGeo } from '@/graph/geo';
@@ -13,7 +14,7 @@ import { R } from '@/lib/random';
 import { PF, RING, YOU, adj, bfs, byId, describeTies, links, lkey, nodes, personRecord, rebuildIndex, sid, tie, weighLinks } from '@/model';
 import { canListen } from '@/native';
 import { view } from '@/state';
-import type { Draft, Link, Person } from '@/types';
+import type { Draft, Field, Link, Person } from '@/types';
 import { anyPanelOpen, el, esc, field, hint, listPanel, page, panel, panelBody, q, results, scrimR, sheet, syncEmpty } from '@/ui/dom';
 import { renderList } from '@/ui/list';
 import { refreshNotes } from '@/ui/notes';
@@ -130,22 +131,39 @@ function removePerson(n: Person){
   const i=nodes.indexOf(n); if (i>=0) nodes.splice(i,1);
   for (let j=links.length-1;j>=0;j--){ const l=links[j]; if (sid(l.source)===n.id||sid(l.target)===n.id) links.splice(j,1); }
   const ai=store.added.findIndex(x=>x&&x.id===n.id); if (ai>=0) store.added.splice(ai,1); else if (!store.removed.includes(n.id)) store.removed.push(n.id);
-  delete store.people[n.id]; unlinkPerson(n.id); store.linksAdded=store.linksAdded.filter(([a,b])=>a!==n.id&&b!==n.id); store.linksRemoved=store.linksRemoved.filter(([a,b])=>a!==n.id&&b!==n.id); cloud.removePerson(n.id);
+  delete store.people[n.id]; unlinkPerson(n.id); unlinkTodos(n.id); store.linksAdded=store.linksAdded.filter(([a,b])=>a!==n.id&&b!==n.id); store.linksRemoved=store.linksRemoved.filter(([a,b])=>a!==n.id&&b!==n.id); cloud.removePerson(n.id);
   view.editing=null; view.draft=null; view.hover=null; saveStore(); graphChanged(); select(null);
 }
 // Random enough that a thousand people brought in within one instant never share an id.
 const newId = () => CLOUD ? uuid() : 'u'+uuid().replace(/-/g,'').slice(0,16);
 /** What is known about someone at the moment they are added. */
 /** `city` left out means "where you are", the likeliest place for someone added by hand; an import passes what the card says, even if blank. */
-export interface NewPerson { name?: string; email?: string; phone?: string; company?: string; title?: string; city?: string; linkedin?: string; sources?: string[] }
-function blankPerson(f: NewPerson={}): Person { const p={ id:newId(), name:f.name||'', tags:[], degree:1, ring:1, sources:f.sources||['Added by you'], anchors:[], born:performance.now(), life:0, hs:1 } as unknown as Person; PF.forEach(k=>{ if (!(k in p)) p[k]=''; }); p.city=f.city!==undefined?f.city:YOU.city; p.personalEmail=f.email||''; p.phone=f.phone||''; p.company=f.company||''; p.title=f.title||''; p.linkedin=f.linkedin||''; return p; }
+export interface NewPerson { name?: string; email?: string; phone?: string; company?: string; title?: string; city?: string; linkedin?: string; sources?: string[];
+  school?: string; workEmail?: string; where?: string; when?: string; tags?: string[];
+  /** 1, the default, is someone you know and ties them to you; 3 is someone only mentioned, tied to nobody yet. */
+  ring?: number }
+function blankPerson(f: NewPerson={}): Person { const p={ id:newId(), name:f.name||'', tags:[], degree:1, ring:1, sources:f.sources||['Added by you'], anchors:[], born:performance.now(), life:0, hs:1 } as unknown as Person; PF.forEach(k=>{ if (!(k in p)) p[k]=''; }); p.city=f.city!==undefined?f.city:YOU.city; p.personalEmail=f.email||''; p.phone=f.phone||''; p.company=f.company||''; p.title=f.title||''; p.linkedin=f.linkedin||'';
+  p.school=f.school||''; p.workEmail=f.workEmail||''; p.where=f.where||''; p.when=f.when||''; if (f.tags) p.tags=[...f.tags]; if (f.ring&&f.ring>1){ p.ring=f.ring; p.degree=f.ring; }
+  return p; }
 /** Put a new person on the map, tied to you. `bulk` leaves the saving to the caller, who writes everyone at once (cloud.savePeople). */
 export function createPerson(f: NewPerson, bulk=false){
   const p=blankPerson(f); p.x=YOU.x+(R()-.5)*90; p.y=YOU.y+(R()-.5)*90; placeGeo(p);
-  nodes.push(p); links.push(tie('you',p.id)); store.added.push({id:p.id,name:p.name});
-  if (bulk) store.linksAdded.push(['you',p.id]); else { cloud.savePerson(p); recordLink('you',p.id,true); }
-  if (p.personalEmail||p.phone||p.company||p.title||p.linkedin||f.city!==undefined) store.people[p.id]=personRecord(p);
+  const mine=p.ring===1; nodes.push(p); if (mine) links.push(tie('you',p.id)); store.added.push({id:p.id,name:p.name});
+  if (bulk){ if (mine) store.linksAdded.push(['you',p.id]); } else { cloud.savePerson(p); if (mine) recordLink('you',p.id,true); }
+  if (p.personalEmail||p.workEmail||p.phone||p.company||p.title||p.linkedin||p.school||p.where||p.when||p.tags.length||!mine||f.city!==undefined) store.people[p.id]=personRecord(p);
   return p;
+}
+/** Record that two people on the map know each other. False if they already did, or either is not there. Call graphChanged afterwards. */
+export function connect(a: string, b: string): boolean {
+  if (a===b||!nodes.some(n=>n.id===a)||!nodes.some(n=>n.id===b)||links.some(l=>lkey(sid(l.source),sid(l.target))===lkey(a,b))) return false;
+  links.push(tie(a,b)); recordLink(a,b,true); return true;
+}
+/** Change what is known about someone already on the map. Call graphChanged afterwards. */
+export function amend(n: Person, set: Partial<Record<Field, string>>, addTags: string[]=[]){
+  for (const k of PF) if (k!=='name' && set[k]!==undefined) n[k]=set[k]!;
+  if (set.city!==undefined){ n.city=tidyCity(n.city); placeGeo(n); }
+  for (const t of addTags) if (!n.tags.includes(t)) n.tags=[...n.tags,t];
+  store.people[n.id]=personRecord(n); if (n===YOU) cloud.saveProfile(); else cloud.savePerson(n);
 }
 export function addPerson(name: string){
   name=(name||'').trim(); if (!name) return;

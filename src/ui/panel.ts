@@ -1,6 +1,7 @@
 // A person's page: how you know them, the path to them, what you share, what you remember.
 import { cloud } from '@/data/cloud';
 import { addNote, notesFor, removeNote } from '@/data/notes';
+import { todosFor } from '@/data/todos';
 import { whenLabel } from '@/lib/notes';
 import { socialUrl } from '@/lib/vcard';
 import { KINDS, YOU, byId, linkBetween, nodes, shared, suggestionsFor } from '@/model';
@@ -12,6 +13,8 @@ import { showNotes } from '@/ui/modes';
 import { openNote, startNote } from '@/ui/notes';
 import { showSave } from '@/ui/save';
 import { setSug } from '@/ui/select';
+import { todoRows, wireTodos } from '@/ui/todos';
+import { startVoice } from '@/voice/voice';
 
 export const why = (s: Shared[]) => s.map(x=>x.k==='company'?'both at '+x.v:x.k==='school'?'both went to '+x.v:x.k==='city'?'both in '+x.v:'both into '+x.v).join(', ');
 let snN=0;
@@ -61,7 +64,7 @@ export function renderPanel(n: Person, path: Person[]){
   const reach = [n.workEmail?`<div><span>Work</span><a href="mailto:${esc(n.workEmail)}">${esc(n.workEmail)}</a></div>`:'', n.personalEmail?`<div><span>Personal</span><a href="mailto:${esc(n.personalEmail)}">${esc(n.personalEmail)}</a></div>`:'', n.phone?`<div><span>Phone</span><a href="tel:${esc(n.phone.replace(/[^+\d]/g,''))}">${esc(n.phone)}</a></div>`:''].join('');
   const intros = connectors.length ? connectors.map((c,i)=>{ const next=path[i+2]; const l=linkBetween(c,next); const to = next===n ? '' : ` to ${esc(next.name)}`;
     return `<div class="row"><span>Ask ${esc(c.name)} for an intro${to}.</span><span class="m">${esc(l?l.reason:'')}${c.emailCount?`; you and ${esc(c.name.split(' ')[0])}: ${c.emailCount} emails${c.emailCount>25?', <b>warm</b>':''}`:''}</span></div>`; }).join('') : '';
-  const tissue = suggestionsFor(n);
+  const tissue = suggestionsFor(n), todos = n.degree ? todosFor(n.id) : [];
   const groundItems = (n.degree ? [n.company,n.school,n.city,n.where,...n.tags] : [n.school,n.city,...n.tags]).filter(Boolean);
   const ground = groundItems.map(v=> `<button class="w${sharedYou.some(s=>s.v===v)?' hit':''}" data-q="${esc(v)}">${esc(v)}</button>`).join(', ');
   const sub = n.degree===0 ? 'Where every path begins.' : esc([[n.title,n.company].filter(Boolean).join(' at '), n.city].filter(Boolean).join(', ')||'No details yet.');
@@ -69,16 +72,19 @@ export function renderPanel(n: Person, path: Person[]){
     <h2>${esc(n.name)}</h2>
     <div class="sub">${sub}</div>
     ${soc?`<div class="links">${soc}</div>`:''}
-    <div class="acts top"><button type="button" class="act" id="editBtn">${n.degree?'Edit':'Edit profile'}</button>${n.degree?`<button type="button" class="act" id="vcfBtn">Save to phone</button>`:''}</div>
+    <div class="acts top"><button type="button" class="act" id="editBtn">${n.degree?'Edit':'Edit profile'}</button>${n.degree&&cloud.on?`<button type="button" class="act" id="sayBtn">Speak</button>`:''}${n.degree?`<button type="button" class="act" id="vcfBtn">Save to phone</button>`:''}</div>
     <section>${lead(n)}</section>
     ${n.degree&&(path.length>2||n.where)?`<section><h3>How you're connected</h3><ol class="seq">${hops}</ol></section>`:''}
     ${intros?`<section><h3>Best path in</h3>${intros}</section>`:''}
     <section><h3>${n.degree?'Common ground':'Your profile'}</h3><p class="ground">${ground}.</p>${n.degree&&sharedYou.length?`<p class="note" style="margin-top:.4rem">Underlined is what you share. Click any word to find everyone who shares it.</p>`:''}</section>
+    ${todos.length?`<section><h3>To do</h3><div class="tissue">${todoRows(todos)}</div></section>`:''}
     ${n.degree?`<section><h3>Notes</h3>${tissueHtml}</section>`:''}
     ${reach?`<section><h3>Reach</h3><div class="reach">${reach}</div></section>`:''}
     ${tissue.length?`<section><h3>Suggested introductions</h3>${tissue.map(({m,s},i)=>`<button class="sug" data-a="${n.id}" data-b="${m.id}"><span class="idx">${i+1}</span><span class="n">${esc(m.name)}</span><span class="why">${why(s)}</span></button>`).join('')}</section>`:''}
     ${n.degree?`<section><p class="note">Sources: ${n.sources.map(esc).join(', ')}.</p></section>`:''}`;
   panelBody.querySelector('#editBtn')!.addEventListener('click',()=>startEdit(n));
+  wireTodos(panelBody,()=>renderPanel(n,path));
+  panelBody.querySelector('#sayBtn')?.addEventListener('click',startVoice);
   const vb=panelBody.querySelector('#vcfBtn'); if (vb) vb.addEventListener('click',()=>showSave(n));
   const nf=panelBody.querySelector<HTMLFormElement>('.addnote'); if (nf){
     nf.addEventListener('submit',ev=>{ ev.preventDefault(); const t=field(nf,'t').value.trim(); if (!t) return; const k=field(nf,'k').value; addNote({ body:t, kind:k, people:[n.id] }); renderPanel(n,path); const f2=panelBody.querySelector<HTMLFormElement>('.addnote')!; field(f2,'k').value=k; field(f2,'t').focus(); });

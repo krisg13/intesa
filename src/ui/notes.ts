@@ -2,6 +2,7 @@
 // Save keeps a note and goes back to the list; leaving any other way keeps it too. Its first line is its title.
 // You can type or speak. Typing @ and a few letters of a name links that person to the note.
 import { addNote, allNotes, noteById, removeNote, updateNote } from '@/data/notes';
+import { openTodos } from '@/data/todos';
 import { atMatches, atToken, mentioned, noteSnippet, noteTitle, whenLabel } from '@/lib/notes';
 import { YOU, byId, nodes } from '@/model';
 import { canListen } from '@/native';
@@ -9,6 +10,7 @@ import { view } from '@/state';
 import { cloud } from '@/data/cloud';
 import { esc, notesBody, notesPanel, page } from '@/ui/dom';
 import { select } from '@/ui/select';
+import { todoRows, wireTodos } from '@/ui/todos';
 import { startHearing, stopHearing, type Hearing } from '@/voice/listen';
 
 /** The note on the page. `id` is null until it has been saved once. */
@@ -22,13 +24,15 @@ export function renderNotes(){ if (open) renderPad(); else renderNoteList(); }
 export function refreshNotes(){ if (!notesPanel.hidden && !open) renderNoteList(); }
 
 function renderNoteList(){
-  const list = allNotes();
+  const list = allNotes(), todo = openTodos();
   const rows = list.map(n=>{ const who=names(n.people), rest=noteSnippet(n.body);
     return `<button type="button" class="nt" data-id="${esc(n.id)}"><span class="n">${esc(noteTitle(n.body))}</span><span class="when">${esc(whenLabel(n.at))}</span>${rest?`<span class="m">${esc(rest)}</span>`:''}${who.length?`<span class="who">${esc(who.join(', '))}</span>`:''}</button>`; }).join('');
   notesBody.innerHTML = `<h2>Notes</h2>
     <p class="lede">${list.length ? `${list.length} ${list.length===1?'note':'notes'}, newest first.` : 'Nothing yet. Write down a conversation while it is fresh, or say it.'}</p>
     <div class="acts top"><button type="button" class="act" id="noteNew">New note</button>${canListen?`<button type="button" class="act" id="noteSay">Speak a note</button>`:''}</div>
+    ${todo.length?`<section class="todo"><h3>To do</h3><div class="tissue">${todoRows(todo,true)}</div></section>`:''}
     <div class="nlist">${rows}</div>`;
+  wireTodos(notesBody,renderNoteList);
   notesBody.querySelector('#noteNew')!.addEventListener('click',()=>startNote());
   const say=notesBody.querySelector('#noteSay'); if (say) say.addEventListener('click',()=>startNote({ speak:true }));
   notesBody.querySelectorAll<HTMLElement>('.nt').forEach(b=>b.addEventListener('click',()=>openNote(b.dataset.id!)));

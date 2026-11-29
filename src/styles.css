@@ -268,6 +268,19 @@ label.margin-toggle:not(.sidenote-number){display:none}
 .dictate .heard:focus{border-bottom-color:var(--fg)}
 .dictate .heard::placeholder{color:var(--faint);opacity:1}
 .dictate .acts{margin-top:.5rem}
+/* speaking to Intesa: what it understood, and the changes it proposes */
+.ask .said{font-size:1.25rem;line-height:1.4;margin:1.1rem 0 .2rem}
+.ask .dictate .said{margin:.1rem 0 .7rem}
+.ask .before{margin:0 0 .8rem}
+.ask .plist{margin-top:.5rem}
+.ask .picks .pl .m{font-style:normal;line-height:1.4}
+/* to-dos, on a person's page and above the notes */
+.tn.td p{width:100%}
+.tn .tick{padding-left:.9rem;white-space:nowrap;text-align:right}
+.tn .tick button{font-variant:small-caps;letter-spacing:.06em;font-size:1rem;color:var(--muted)}
+.tn .tick button:hover{color:var(--fg)}
+.tn .k.late{color:var(--warm)}
+.tn.td p i{color:var(--muted)}
 .qr{display:flex;gap:1.2rem;align-items:flex-start}
 .qr svg{width:124px;height:124px;flex:none}
 .qr .note{flex:1}

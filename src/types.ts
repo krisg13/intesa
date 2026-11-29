@@ -38,6 +38,8 @@ export interface Hop { a: Person; b: Person; l: Link | undefined }
 
 /** A note: free text, when it was written, and the people it is about. The first line reads as its title. */
 export interface NoteDoc { id: string; body: string; kind: string; at: string; people: string[]; by?: string }
+/** Something you mean to do, usually about someone. `due` is a day (YYYY-MM-DD) or empty; `person` an id or empty. Done, it is gone. */
+export interface Todo { id: string; title: string; due: string; person: string; at: string }
 export type PersonRecord = Record<Field, string> & { tags: string[]; ring: number };
 /** Edits made to the sample map, kept in this browser. Unused once signed in. */
 export interface Store {
@@ -45,6 +47,8 @@ export interface Store {
   linksAdded: [string, string][]; linksRemoved: [string, string][];
   /** Every note, newest first. Signed in, this mirrors the database. */
   notebook: NoteDoc[];
+  /** What is still to do. Signed in, this mirrors the database. */
+  todos: Todo[];
 }
 
 /** The edit form's working copy. */

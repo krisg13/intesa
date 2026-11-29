@@ -82,6 +82,17 @@ contact cards (.vcf) or a Google or Outlook contacts spreadsheet (`src/lib/impor
 shown first; a name already on the map is never added twice, only its blanks are filled. Saving goes in batches of 200
 (`cloud.savePeople`), and the map is read back a page of 1,000 rows at a time, the most the API returns per request.
 
+Speaking to Intesa
+Signed in, "Speak" sends what you said to the `voice` Edge Function (`supabase/functions/voice`), which asks Claude who and
+what you meant. It looks people up on your map as it needs to, names matched by sound (`_shared/match.ts`), and answers with a
+plan: people to add or update, a note, to-dos, connections, or one question back, or the answer to a question of yours
+(`_shared/voice.ts`, shared with the app). The function changes nothing. The app lists the plan in plain lines
+(`src/voice/ask.ts`) and makes the changes when you accept them (`src/voice/apply.ts`), through the same code as a change made
+by hand. To-dos made this way show on the person's page and above the notes (`src/data/todos.ts`).
+The function needs two secrets: `ANTHROPIC_API_KEY`, and `VOICE_USERS`, the user ids allowed to spend it (`*` for anyone
+signed in; unset, nobody). Deploy with `supabase functions deploy voice --use-api`. Signed out, or when the function cannot be
+used, Speak falls back to the add form filled in by rules (`src/voice/parse.ts`).
+
 Publishing the website
 Pushing to `main` runs `.github/workflows/pages.yml`: check, build, publish `dist/` to GitHub Pages. The repository's Pages
 source must be set to "GitHub Actions". Bump `VERSION` in `public/sw.js` when the files the service worker keeps change.

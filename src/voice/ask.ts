@@ -77,7 +77,8 @@ function render(){
   const adding=new Map<string, string>(); for (const a of plan?.actions||[]) if (a.do==='add_person') adding.set(a.ref,a.name);
   const lines=plan && !plan.ask ? planLines(plan.actions, ref=>byId.get(ref)?.name || adding.get(ref) || '') : [];
   const earlier=turns.slice(0, plan?.ask ? turns.length : -1).filter(t=>t.who==='you').map(t=>t.text);
-  const shown=(plan?.show||[]).map(id=>byId.get(id)).filter(p=>!!p).map(p=>p!);
+  // People are listed only beside an answer; beside proposed changes the lines already name everyone.
+  const shown=lines.length ? [] : (plan?.show||[]).map(id=>byId.get(id)).filter(p=>!!p).map(p=>p!);
   const people=(list: { id: string; name: string; sub?: string }[])=>`<div class="plist">${list.map(p=>`<button type="button" class="pl" data-open="${esc(p.id)}"><span class="n">${esc(p.name)}</span>${p.sub?`<span class="m">${esc(p.sub)}</span>`:''}</button>`).join('')}</div>`;
   if (made){
     panelBody.innerHTML=`<form class="edit ask" autocomplete="off"><h2>Done</h2>

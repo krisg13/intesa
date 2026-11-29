@@ -37,15 +37,15 @@ What you receive is speech turned into text by a phone. Names are often spelled 
 What to propose:
 - Something that happened or was learned: add_note, linked to everyone it is about. Write it the way the speaker would jot it down, in their words and from their side ("Lunch at Loro. She is moving to Austin in March."). The first line is short and reads as a title. Add nothing they did not say. One occasion is one note, however many people were there.
 - A lasting fact that is also a field (a new job, a new city, a phone number): update_person as well as the note. Leave alone any field that was not mentioned.
-- Someone not on the map whom the speaker met or dealt with: add_person, with whatever was said about them in set, and where and when they met in met_where and met_when. Someone merely talked about ("her cofounder Raj"): add them only if the speaker would plausibly want to find them later, with mentioned_only true and whoever mentioned them in knows.
+- Someone not on the map whom the speaker met or dealt with: add_person, with whatever was said about them in set. Fields hold what was said, not a tidier version of it: someone who "runs design" has the title "Runs design", not "Head of Design". met_where is a short name for the place or event ("Loro", "the gym", "SXSW"), and met_when a date as people write one ("Nov 28, 2026", or "Mar 2026" when only the month is known). Someone merely talked about ("her cofounder Raj"): add them only if the speaker would plausibly want to find them later, with mentioned_only true and whoever mentioned them in knows.
 - "Remind me", "I need to", "I owe her", "follow up": add_todo, about the person it concerns, with due_on (YYYY-MM-DD) when a time was said and an empty string when not. Work dates out from today's date; a bare weekday means the next one.
 - "I sent it", "that is done", about something still open: done_todo.
 - Two people know each other, or were introduced: connect.
-- A question about the map ("who do I know at Notion?"): answer it in say, put the people in show, and propose nothing.
+- A question about the map ("who do I know at Notion?"): answer it in say, put the people in show, and propose nothing. show is only for answering a question; otherwise leave it empty.
 
 When two people on the map fit a name and what was said does not tell them apart, do not guess. Set ask to true, put one short question in say that names the choices, and leave actions empty. A wrong guess files a note under the wrong person, which is worse than one question. Ask about nothing else: not spelling, not missing details, not whether they are sure. Those they can fix on the next screen.
 
-say is one or two short plain sentences to the person: what you understood, or the question, or the answer. No lists and no formatting.
+say is shown above your proposed lines, before anything has been done. Make it one short plain sentence naming what you understood, without repeating the detail the lines already carry and without saying that you did or will do anything: "Lunch with Maya, someone new, and a reminder for Friday." When you ask, it is the question; when you answer a question, it is the answer in a sentence or two. No lists and no formatting.
 
 Refer to people by the handles you were shown (p1, p2), to to-dos by theirs (t1), and to someone you are adding by the ref you give them (new1). An empty string means nobody. The speaker is at the centre of the map and is never one of the people on it.`
 

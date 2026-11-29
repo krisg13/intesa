@@ -195,6 +195,9 @@ label.margin-toggle:not(.sidenote-number){display:none}
 .picks .pl:hover .n{text-decoration:none}
 .picks .pl.out:hover .n{text-decoration:line-through}
 .note.warn{color:var(--warm);margin-top:.8rem}
+.edit .note.status{min-height:1.5em}
+.edit .note.status.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warm);margin-right:8px;vertical-align:1px;animation:pulse 1.2s ease-in-out infinite}
+a.act{text-decoration:none}
 .act:disabled{opacity:.45}
 /* Notes: a list like any notes app, and a page to write on. */
 .nt{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:0 10px;width:100%;text-align:left;padding:.6rem 0;border-bottom:1px solid var(--rule);font-size:1.15rem}

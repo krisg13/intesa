@@ -82,6 +82,18 @@ contact cards (.vcf) or a Google or Outlook contacts spreadsheet (`src/lib/impor
 shown first; a name already on the map is never added twice, only its blanks are filled. Saving goes in batches of 200
 (`cloud.savePeople`), and the map is read back a page of 1,000 rows at a time, the most the API returns per request.
 
+Gmail
+"Bring people in", then Gmail (`src/ui/mail.ts`), puts the people you write to on the map, with how often and how lately.
+The `gmail` Edge Function (`supabase/functions/gmail`) asks Google for one permission, gmail.metadata, which gives the To,
+Cc and date of a message and never its text. It reads the last 100, 500 or 1,000 messages you sent, leaves out your own
+addresses and anything that is not a person (`_shared/mail.ts`), and answers with who you wrote to; the app shows the list
+and adds whoever you keep. Two people on the same small message more than once are tied together. Connecting happens on
+Google's own page in the browser; Google sends the person back to the function, which keeps the connection in
+`mail_accounts`, a table only the service role can read. The function needs the secrets `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET`: an OAuth client of type "Web application" whose redirect URI is the function's own address,
+`https://<project>.supabase.co/functions/v1/gmail`. While Google lists the app as "testing", its permission lapses after a
+week and the app asks to connect again.
+
 Speaking to Intesa
 Signed in, "Speak" sends what you said to the `voice` Edge Function (`supabase/functions/voice`), which asks Claude who and
 what you meant. It looks people up on your map as it needs to, names matched by sound (`_shared/match.ts`), and answers with a

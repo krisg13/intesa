@@ -7,6 +7,7 @@ import { store } from '@/data/store';
 import { placeGeo } from '@/graph/geo';
 import { R } from '@/lib/random';
 import type { NoteDoc, Person, Todo } from '@/types';
+import type { MailFound, MailStatus } from '../../supabase/functions/_shared/mail';
 import type { Ask, Plan } from '../../supabase/functions/_shared/voice';
 import { YOU, bfs, byId, links, nodes, tie } from '@/model';
 import { view } from '@/state';
@@ -82,6 +83,21 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 const busy=()=>bulk>0||Date.now()<quietUntil||!!view.editing||!!view.dictate||view.writing;
 function kick(){ if (busy()){ pending=true; return; } clearTimeout(timer); timer=setTimeout(()=>{ if (busy()){ pending=true; return; } load().catch(e=>console.warn('cloud: reload',e)); },400); }
 
+/**
+ * Ask one of the project's functions something, as the signed-in person. `error` is a short code: signed_out, offline,
+ * slow, or whatever the function answered.
+ */
+async function call(fn: string, body: unknown, wait: number): Promise<{ out?: unknown; error?: string }> {
+  if (!client||!cloud.on) return { error:'signed_out' };
+  try{
+    const { data:{ session } }=await client.auth.getSession(); if (!session) return { error:'signed_out' };
+    const res=await fetch(`${CFG!.url}/functions/v1/${fn}`,{ method:'POST', signal:AbortSignal.timeout(wait),
+      headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${session.access_token}`, apikey:CFG!.anonKey }, body:JSON.stringify(body) });
+    const out=await res.json().catch(()=>null);
+    return res.ok&&out ? { out } : { error:(out&&typeof out.error==='string'&&out.error)||'failed' };
+  }catch(e){ return { error:e instanceof DOMException&&e.name==='TimeoutError'?'slow':'offline' }; }
+}
+
 export const cloud = {
   /** True once signed in. Until then every write below does nothing and the page keeps its edits locally. */
   on: false,
@@ -129,15 +145,24 @@ export const cloud = {
    * On failure `error` is a short code: signed_out, offline, slow, or whatever the function answered (no_key, busy, failed…).
    */
   async ask(body: Ask): Promise<{ plan?: Plan; error?: string }> {
-    if (!client||!cloud.on) return { error:'signed_out' };
-    try{
-      const { data:{ session } }=await client.auth.getSession(); if (!session) return { error:'signed_out' };
-      const res=await fetch(CFG!.url+'/functions/v1/voice',{ method:'POST', signal:AbortSignal.timeout(90000),
-        headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${session.access_token}`, apikey:CFG!.anonKey }, body:JSON.stringify(body) });
-      const out=await res.json().catch(()=>null);
-      if (!res.ok||!out||typeof out.say!=='string'||!Array.isArray(out.actions)) return { error:(out&&typeof out.error==='string'&&out.error)||'failed' };
-      return { plan:out as Plan };
-    }catch(e){ return { error:e instanceof DOMException&&e.name==='TimeoutError'?'slow':'offline' }; }
+    const r=await call('voice',body,90000); const out=r.out as Plan | undefined;
+    return out&&typeof out.say==='string'&&Array.isArray(out.actions) ? { plan:out } : { error:r.error||'failed' };
+  },
+  /** Ties between people, many at once, after an import has drawn them. Each pair is stored in its fixed order. Resolves with how many could not be saved. */
+  async saveTies(pairs: [string, string][]): Promise<number> {
+    if (!cloud.on||!pairs.length) return 0; let failed=0; bulk++;
+    for (let i=0;i<pairs.length;i+=200){ const rows=pairs.slice(i,i+200).map(([a,b])=>a<b?{ a_id:a, b_id:b }:{ a_id:b, b_id:a }); writes++;
+      chain=chain.then(()=>client!.from('ties').insert(rows)).then(res=>{ if (res.error&&res.error.code!=='23505') throw res.error; }).catch(e=>{ console.warn('cloud: ties',e); failed+=rows.length; }); }
+    await chain; bulk--; quietUntil=Date.now()+1500; pending=true; return failed;
+  },
+  /** The Gmail connection: is a mailbox connected, read who you write to, or forget it. Nothing on the map changes by asking. */
+  async mailStatus(forget=false): Promise<{ status?: MailStatus; error?: string }> {
+    const r=await call('gmail',{ action:forget?'disconnect':'status' },30000); const out=r.out as MailStatus | undefined;
+    return out&&typeof out.connected==='boolean' ? { status:out } : { error:r.error||'failed' };
+  },
+  async mailRead(count: number): Promise<{ found?: MailFound; error?: string }> {
+    const r=await call('gmail',{ action:'read', count },140000); const out=r.out as MailFound | undefined;
+    return out&&Array.isArray(out.people) ? { found:out } : { error:r.error||'failed' };
   },
   sendCode: (email: string)=>client!.auth.signInWithOtp({ email, options:{ shouldCreateUser:true, emailRedirectTo:/^https?:$/.test(location.protocol)?location.origin+location.pathname:undefined } }),
   verify: (email: string, token: string)=>client!.auth.verifyOtp({ email, token, type:'email' }),

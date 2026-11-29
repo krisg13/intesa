@@ -1,5 +1,5 @@
-// Bringing people in: a few from the phone's picker, everyone in the phone's contacts at once, or a file from
-// LinkedIn, a Mac or Google. Whatever the source, you see the list before anything is added, and nobody is added twice.
+// Bringing people in: a few from the phone's picker, everyone in the phone's contacts at once, a file from
+// LinkedIn, a Mac or Google, or the people you write to in Gmail (ui/mail.ts). Whatever the source, you see the list before anything is added, and nobody is added twice.
 import { cloud } from '@/data/cloud';
 import { tidyCity } from '@/data/places';
 import { saveStore, store } from '@/data/store';
@@ -14,6 +14,7 @@ import type { Field, Person } from '@/types';
 import { el, esc, page, panel, panelBody, q, results, scrimR, syncEmpty } from '@/ui/dom';
 import { createPerson, graphChanged, setFocus } from '@/ui/edit';
 import { initial } from '@/ui/list';
+import { mailSheet } from '@/ui/mail';
 import { select, setSug } from '@/ui/select';
 
 const whereOf = (c: Incoming) => tidyCity([c.city, c.state].filter(Boolean).join(', '));
@@ -91,6 +92,7 @@ export function importSheet() {
     <div class="plist ways">
       ${ContactPicker ? way('impAll', 'Everyone in this phone’s contacts', 'All of them at once. Leave out whoever you like.') : ''}
       ${canPickContacts ? way('impPick', 'Choose from contacts', 'Tick the few you want.') : ''}
+      ${cloud.on ? way('impMail', 'Gmail', 'The people you write to, with how often and how lately. Never what you wrote.') : ''}
       <label class="pl" id="impFile" for="impInput"><span class="n">A file</span><span class="m">LinkedIn connections, or contact cards from a Mac, iCloud or Google.</span></label>
     </div>
     <input type="file" id="impInput" class="filepick" tabindex="-1" accept=".zip,.csv,.vcf,application/zip,text/csv,text/vcard,text/x-vcard,text/comma-separated-values">
@@ -104,6 +106,7 @@ export function importSheet() {
   const input = panelBody.querySelector<HTMLInputElement>('#impInput')!;
   panelBody.querySelector('#impAll')?.addEventListener('click', everyone);
   panelBody.querySelector('#impPick')?.addEventListener('click', pick);
+  panelBody.querySelector('#impMail')?.addEventListener('click', () => mailSheet(importSheet));
   // "A file" is a label for the file field, so the phone opens its own picker; a scripted click on a hidden field is ignored inside the app
   input.addEventListener('change', () => { const f = input.files && input.files[0]; input.value = ''; if (f) file(f); });
   panelBody.querySelector('#impCancel')!.addEventListener('click', close);

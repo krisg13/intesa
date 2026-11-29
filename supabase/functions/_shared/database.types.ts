@@ -51,6 +51,20 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"mail_accounts": {
+                  Row: {
+                    "connected_at": string,"email": string,"last_read_at": string | null,"owner_id": string,"provider": string,"refresh_token": string,"scope": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "connected_at"?: string,"email"?: string,"last_read_at"?: string | null,"owner_id": string,"provider"?: string,"refresh_token": string,"scope"?: string
+                  }
+                  Update: {
+                    "connected_at"?: string,"email"?: string,"last_read_at"?: string | null,"owner_id"?: string,"provider"?: string,"refresh_token"?: string,"scope"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"note_people": {
                   Row: {
                     "created_at": string,"note_id": string,"owner_id": string,"person_id": string
@@ -99,14 +113,14 @@ isOneToOne: false
                   ]
                 },"people": {
                   Row: {
-                    "city": string,"company": string,"created_at": string,"created_by": string,"facebook": string,"id": string,"instagram": string,"linkedin": string,"met_when": string,"met_where": string,"name": string,"owner_id": string,"personal_email": string,"phone": string,"ring": number,"school": string,"sources": (string)[],"tags": (string)[],"title": string,"updated_at": string,"work_email": string,"x_handle": string
+                    "city": string,"company": string,"created_at": string,"created_by": string,"email_count": number,"facebook": string,"id": string,"instagram": string,"last_contact": string | null,"linkedin": string,"met_when": string,"met_where": string,"name": string,"owner_id": string,"personal_email": string,"phone": string,"ring": number,"school": string,"sources": (string)[],"tags": (string)[],"title": string,"updated_at": string,"work_email": string,"x_handle": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "city"?: string,"company"?: string,"created_at"?: string,"created_by"?: string,"facebook"?: string,"id"?: string,"instagram"?: string,"linkedin"?: string,"met_when"?: string,"met_where"?: string,"name": string,"owner_id"?: string,"personal_email"?: string,"phone"?: string,"ring"?: number,"school"?: string,"sources"?: (string)[],"tags"?: (string)[],"title"?: string,"updated_at"?: string,"work_email"?: string,"x_handle"?: string
+                    "city"?: string,"company"?: string,"created_at"?: string,"created_by"?: string,"email_count"?: number,"facebook"?: string,"id"?: string,"instagram"?: string,"last_contact"?: string | null,"linkedin"?: string,"met_when"?: string,"met_where"?: string,"name": string,"owner_id"?: string,"personal_email"?: string,"phone"?: string,"ring"?: number,"school"?: string,"sources"?: (string)[],"tags"?: (string)[],"title"?: string,"updated_at"?: string,"work_email"?: string,"x_handle"?: string
                   }
                   Update: {
-                    "city"?: string,"company"?: string,"created_at"?: string,"created_by"?: string,"facebook"?: string,"id"?: string,"instagram"?: string,"linkedin"?: string,"met_when"?: string,"met_where"?: string,"name"?: string,"owner_id"?: string,"personal_email"?: string,"phone"?: string,"ring"?: number,"school"?: string,"sources"?: (string)[],"tags"?: (string)[],"title"?: string,"updated_at"?: string,"work_email"?: string,"x_handle"?: string
+                    "city"?: string,"company"?: string,"created_at"?: string,"created_by"?: string,"email_count"?: number,"facebook"?: string,"id"?: string,"instagram"?: string,"last_contact"?: string | null,"linkedin"?: string,"met_when"?: string,"met_where"?: string,"name"?: string,"owner_id"?: string,"personal_email"?: string,"phone"?: string,"ring"?: number,"school"?: string,"sources"?: (string)[],"tags"?: (string)[],"title"?: string,"updated_at"?: string,"work_email"?: string,"x_handle"?: string
                   }
                   Relationships: [
                     

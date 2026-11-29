@@ -15,7 +15,9 @@ export interface Thread { ch: string; subject: string; date: string; snippet: st
 export interface Person extends SimulationNodeDatum, Partial<Record<Field, string>> {
   id: string; name: string; title: string; company: string; school: string; city: string;
   tags: string[]; degree: number; ring?: number; sources: string[]; anchors?: string[];
-  via?: Via; threads?: Thread[]; emailCount?: number; lastContact?: string;
+  via?: Via; threads?: Thread[];
+  /** How many times you have written to them, and when last: as it reads ("Nov 20"), and as a day (2026-11-20) when it came from your mail. */
+  emailCount?: number; lastContact?: string; lastOn?: string;
   /** Who added them: "you", or an agent's client id. */
   by?: string;
   /** True while they exist only in the add form. */
